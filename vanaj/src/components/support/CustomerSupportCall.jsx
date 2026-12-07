@@ -88,10 +88,33 @@ function SupportCallInner() {
     }
   }, []);
 
-  const handleDisconnect = useCallback(() => {
+  const handleDisconnect = useCallback((details) => {
     setIsRequestingSession(false);
     if (callSecondsRef.current > 0) {
       setLastCallDuration(callSecondsRef.current);
+    }
+
+    if (!details || details.reason === 'user') {
+      return;
+    }
+
+    const detailReason =
+      details.closeReason ||
+      details.message ||
+      details.context?.reason ||
+      '';
+
+    if (details.reason === 'error') {
+      setErrorMsg(
+        detailReason ||
+          'Voice call connection dropped. Please check your ElevenLabs agent status, domain allowlist, or account credits.'
+      );
+    } else if (details.reason === 'agent' && callSecondsRef.current < 2) {
+      setErrorMsg(
+        detailReason
+          ? `Support agent ended the call (${detailReason}). Check your ElevenLabs agent status, allowlist, or credits.`
+          : 'Support agent disconnected right away. Check your ElevenLabs agent status, domain allowlist, or remaining credits in the ElevenLabs dashboard.'
+      );
     }
   }, []);
 
