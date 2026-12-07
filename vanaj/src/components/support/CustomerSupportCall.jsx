@@ -513,6 +513,16 @@ function SupportCallInner() {
                     <Phone size={17} />
                     <span>{lastCallDuration > 0 ? 'Call Support Again' : 'Start Support Call'}</span>
                   </button>
+
+                  <div className="flex items-center justify-between text-[11px] text-neutral-400 px-1 pt-0.5">
+                    <span>Direct helpline / WhatsApp:</span>
+                    <a
+                      href="tel:+919341931941"
+                      className="text-[#C9952A] hover:underline font-medium"
+                    >
+                      +91 9341931941
+                    </a>
+                  </div>
                 </div>
               )}
 
