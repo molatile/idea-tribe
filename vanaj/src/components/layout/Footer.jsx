@@ -30,6 +30,15 @@ const Footer = () => {
               </Link>
             </li>
           ))}
+          <li>
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('vanaj:open-support-call'))}
+              className="text-vanaj-ochre/90 hover:text-vanaj-ochre transition-colors text-sm uppercase tracking-widest cursor-pointer"
+            >
+              Call Support
+            </button>
+          </li>
         </ul>
         
         <div className="w-full h-px bg-gradient-to-r from-transparent via-vanaj-ochre/30 to-transparent mb-8"></div>

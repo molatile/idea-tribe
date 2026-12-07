@@ -1,6 +1,7 @@
 import Navbar from './Navbar';
 import Footer from './Footer';
 import VoiceAssistant from '../navigation/VoiceAssistant';
+import CustomerSupportCall from '../support/CustomerSupportCall';
 
 const Layout = ({ children }) => {
   return (
@@ -10,6 +11,7 @@ const Layout = ({ children }) => {
         {children}
       </main>
       <Footer />
+      <CustomerSupportCall />
       <VoiceAssistant />
     </div>
   );

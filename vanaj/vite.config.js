@@ -3,6 +3,7 @@ import { defineConfig, loadEnv } from 'vite';
 import translateHandler from './api/translate.js';
 import voiceNavigateHandler from './api/voice-navigate.js';
 import ttsHandler from './api/tts.js';
+import elevenlabsSessionHandler from './api/elevenlabs-session.js';
 
 function createApiMiddleware(apiHandler, envVars) {
   return (req, res) => {
@@ -75,11 +76,13 @@ function localDevApiPlugin(envVars) {
       server.middlewares.use('/api/translate', createApiMiddleware(translateHandler, envVars));
       server.middlewares.use('/api/voice-navigate', createApiMiddleware(voiceNavigateHandler, envVars));
       server.middlewares.use('/api/tts', createApiMiddleware(ttsHandler, envVars));
+      server.middlewares.use('/api/elevenlabs-session', createApiMiddleware(elevenlabsSessionHandler, envVars));
     },
     configurePreviewServer(server) {
       server.middlewares.use('/api/translate', createApiMiddleware(translateHandler, envVars));
       server.middlewares.use('/api/voice-navigate', createApiMiddleware(voiceNavigateHandler, envVars));
       server.middlewares.use('/api/tts', createApiMiddleware(ttsHandler, envVars));
+      server.middlewares.use('/api/elevenlabs-session', createApiMiddleware(elevenlabsSessionHandler, envVars));
     }
   };
 }
@@ -89,6 +92,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const geminiKey = env.GEMINI_API_KEY || env.VITE_GEMINI_API_KEY || process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY;
   const elevenlabsKey = env.ELEVENLABS_API_KEY || process.env.ELEVENLABS_API_KEY;
+  const elevenlabsAgentId = env.ELEVENLABS_AGENT_ID || env.VITE_ELEVENLABS_AGENT_ID || process.env.ELEVENLABS_AGENT_ID || process.env.VITE_ELEVENLABS_AGENT_ID;
 
   if (geminiKey) {
     process.env.GEMINI_API_KEY = geminiKey;
@@ -96,10 +100,14 @@ export default defineConfig(({ mode }) => {
   if (elevenlabsKey) {
     process.env.ELEVENLABS_API_KEY = elevenlabsKey;
   }
+  if (elevenlabsAgentId) {
+    process.env.ELEVENLABS_AGENT_ID = elevenlabsAgentId;
+  }
 
   const envVars = {
     GEMINI_API_KEY: geminiKey,
-    ELEVENLABS_API_KEY: elevenlabsKey
+    ELEVENLABS_API_KEY: elevenlabsKey,
+    ELEVENLABS_AGENT_ID: elevenlabsAgentId
   };
 
   return {
