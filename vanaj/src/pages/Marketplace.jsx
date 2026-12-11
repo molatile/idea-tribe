@@ -444,14 +444,23 @@ const Marketplace = () => {
             const rawPending = sessionStorage.getItem('vanaj_pending_action');
             if (rawPending) {
                 const pending = JSON.parse(rawPending);
-                if (pending && (pending.type === 'ADD_TO_CART' || pending.action === 'ADD')) {
-                    if (pending.item) {
-                        addToCart(pending.item);
-                    } else {
-                        setIsCartOpen(true);
-                    }
+                if (pending && (pending.type === 'SYNC_CART' || pending.type === 'ADD_TO_CART' || pending.action === 'ADD')) {
+                    try {
+                        const saved = localStorage.getItem('marketplace_cart');
+                        const parsed = saved ? JSON.parse(saved) : [];
+                        if (Array.isArray(parsed)) setCart(parsed);
+                    } catch {}
+                    if (pending.openCart !== false) setIsCartOpen(true);
                 } else if (pending && (pending.type === 'OPEN_CART' || pending.action === 'OPEN')) {
                     setIsCartOpen(true);
+                } else if (pending && pending.type === 'ORDER_COMPLETED') {
+                    try {
+                        const saved = localStorage.getItem('marketplace_cart');
+                        const parsed = saved ? JSON.parse(saved) : [];
+                        if (Array.isArray(parsed)) setCart(parsed);
+                    } catch {}
+                    setIsCartOpen(false);
+                    setIsCheckoutOpen(true);
                 } else if (pending && (pending.type === 'CHECKOUT' || pending.action === 'CHECKOUT')) {
                     try {
                         const saved = localStorage.getItem('marketplace_cart');
@@ -469,10 +478,11 @@ const Marketplace = () => {
                     const found = tabs.find(t => t.toLowerCase() === targetTab.toLowerCase());
                     if (found) setActiveTab(found);
                 } else if (pending && (pending.type === 'REMOVE_FROM_CART' || pending.action === 'REMOVE')) {
-                    const itemKey = (pending.itemKey || 'shirt').toLowerCase();
-                    setCart(prev => (Array.isArray(prev) ? prev : []).filter(i => 
-                        !(i.name.toLowerCase().includes(itemKey) || (itemKey.includes('shirt') && /cloth|shirt|kurta|attire/i.test(i.name)))
-                    ));
+                    try {
+                        const saved = localStorage.getItem('marketplace_cart');
+                        const parsed = saved ? JSON.parse(saved) : [];
+                        if (Array.isArray(parsed)) setCart(parsed);
+                    } catch {}
                     setIsCartOpen(true);
                 }
                 sessionStorage.removeItem('vanaj_pending_action');
@@ -484,15 +494,41 @@ const Marketplace = () => {
 
     // Live Voice assistant event listener when Marketplace is mounted
     useEffect(() => {
+        const syncCartFromStorage = () => {
+            try {
+                const saved = localStorage.getItem('marketplace_cart');
+                const parsed = saved ? JSON.parse(saved) : [];
+                if (Array.isArray(parsed)) {
+                    setCart(parsed);
+                    return parsed;
+                }
+            } catch {}
+            return [];
+        };
+
         const handleVoiceCartAction = (e) => {
             const detail = e.detail || {};
-            if (detail.action === 'ADD' && detail.item) {
+            if (detail.action === 'SYNC') {
+                syncCartFromStorage();
+                if (detail.openCart) setIsCartOpen(true);
+            } else if (detail.action === 'ADD' && detail.item) {
                 addToCart(detail.item);
             } else if (detail.action === 'OPEN') {
+                syncCartFromStorage();
                 setIsCartOpen(true);
+            } else if (detail.action === 'CLOSE') {
+                setIsCartOpen(false);
+                setIsCheckoutOpen(false);
+            } else if (detail.action === 'CLOSE_CHECKOUT') {
+                setIsCheckoutOpen(false);
+            } else if (detail.action === 'ORDER_COMPLETED') {
+                syncCartFromStorage();
+                setIsCartOpen(false);
+                setIsCheckoutOpen(true);
             } else if (detail.action === 'CHECKOUT') {
-                if (cart && cart.length > 0) {
-                    setCheckoutItems(cart);
+                const latestCart = syncCartFromStorage();
+                if (latestCart && latestCart.length > 0) {
+                    setCheckoutItems(latestCart);
                     setIsCartOpen(false);
                     setIsCheckoutOpen(true);
                 } else if (detail.item) {
@@ -504,10 +540,7 @@ const Marketplace = () => {
             } else if (detail.action === 'CLEAR') {
                 setCart([]);
             } else if (detail.action === 'REMOVE') {
-                const itemKey = (detail.itemKey || 'shirt').toLowerCase();
-                setCart(prev => (Array.isArray(prev) ? prev : []).filter(i => 
-                    !(i.name.toLowerCase().includes(itemKey) || (itemKey.includes('shirt') && /cloth|shirt|kurta|attire/i.test(i.name)))
-                ));
+                syncCartFromStorage();
                 setIsCartOpen(true);
             }
         };

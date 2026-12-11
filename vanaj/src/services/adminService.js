@@ -1,0 +1,370 @@
+import { supabase, isSupabaseConfigured } from './supabaseClient.js';
+
+/**
+ * Checks whether the given userId exists in public.admins.
+ */
+export async function fetchAdminProfile(userId) {
+  if (!isSupabaseConfigured || !supabase || !userId) {
+    return { admin: null, error: null };
+  }
+  const { data, error } = await supabase
+    .from('admins')
+    .select('user_id, name, email, created_at')
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (error) {
+    return { admin: null, error: error.message };
+  }
+  return { admin: data || null, error: null };
+}
+
+/**
+ * Fetches all orders ordered newest first.
+ */
+export async function fetchAdminOrders() {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+  const { data, error } = await supabase
+    .from('orders')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    throw new Error(error.message || 'Failed to load orders.');
+  }
+  return data || [];
+}
+
+/**
+ * Fetches all comments/feedback (including hidden) ordered newest first.
+ */
+export async function fetchAdminComments() {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+  const { data, error } = await supabase
+    .from('feedback')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    throw new Error(error.message || 'Failed to load comments.');
+  }
+  return data || [];
+}
+
+/**
+ * Fetches a single order by ID from Supabase.
+ */
+export async function fetchAdminOrderById(orderId) {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+  const { data, error } = await supabase
+    .from('orders')
+    .select('*')
+    .eq('id', orderId)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(error.message || 'Failed to load order.');
+  }
+  if (!data) {
+    throw new Error('Order not found.');
+  }
+  return data;
+}
+
+/**
+ * Marks an active order as completed in Supabase WITHOUT setting completion_email_sent_at.
+ * completion_email_sent_at must only be recorded after browser EmailJS delivery succeeds.
+ */
+export async function markOrderCompleted(orderId) {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+
+  const { data, error } = await supabase
+    .from('orders')
+    .update({ status: 'completed' })
+    .eq('id', orderId)
+    .in('status', ['pending', 'confirmed'])
+    .select('*')
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(error.message || 'Failed to mark order as completed.');
+  }
+
+  if (data) {
+    return data;
+  }
+
+  const existing = await fetchAdminOrderById(orderId);
+  if (existing.status === 'cancelled') {
+    throw new Error('Cancelled orders cannot be completed.');
+  }
+  return existing;
+}
+
+/**
+ * Records completion_email_sent_at in Supabase after EmailJS confirms delivery.
+ * Guarded by `.is('completion_email_sent_at', null)` so it never overwrites an existing timestamp.
+ */
+export async function saveCompletionEmailSentAt(orderId, sentAtIso = new Date().toISOString()) {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+
+  const { data, error } = await supabase
+    .from('orders')
+    .update({ completion_email_sent_at: sentAtIso })
+    .eq('id', orderId)
+    .is('completion_email_sent_at', null)
+    .select('*')
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(error.message || 'Failed to record completion email timestamp.');
+  }
+
+  if (data) {
+    return data;
+  }
+
+  return fetchAdminOrderById(orderId);
+}
+
+/**
+ * Cancels an active order in Supabase without sending any email.
+ */
+export async function cancelAdminOrder(orderId) {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+
+  const { data, error } = await supabase
+    .from('orders')
+    .update({ status: 'cancelled' })
+    .eq('id', orderId)
+    .in('status', ['pending', 'confirmed'])
+    .select('*')
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(error.message || 'Failed to cancel order.');
+  }
+
+  if (data) {
+    return data;
+  }
+
+  const existing = await fetchAdminOrderById(orderId);
+  if (existing.status === 'completed') {
+    throw new Error('Completed orders cannot be cancelled.');
+  }
+  return existing;
+}
+
+/**
+ * Toggles visibility (is_hidden) of a comment/feedback row.
+ */
+export async function toggleCommentVisibility(commentId, nextHidden) {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+  const { data, error } = await supabase
+    .from('feedback')
+    .update({ is_hidden: Boolean(nextHidden) })
+    .eq('id', commentId)
+    .select('*')
+    .single();
+
+  if (error) {
+    throw new Error(error.message || 'Failed to update comment visibility.');
+  }
+  return data;
+}
+
+/**
+ * Permanently deletes a comment/feedback row.
+ */
+export async function deleteAdminComment(commentId) {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+  const { error } = await supabase
+    .from('feedback')
+    .delete()
+    .eq('id', commentId);
+
+  if (error) {
+    throw new Error(error.message || 'Failed to delete comment.');
+  }
+  return true;
+}
+
+/**
+ * Calls /api/admin-users to list admins (uses service role on server).
+ * Falls back to direct SELECT on public.admins if SUPABASE_SERVICE_ROLE_KEY is missing.
+ */
+export async function fetchAdminUsers(accessToken) {
+  const response = await fetch('/api/admin-users', {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (response.ok) {
+    return { admins: payload.admins || [], missingServiceRoleKey: false };
+  }
+
+  if (payload.missingServiceRoleKey && supabase) {
+    const { data, error } = await supabase
+      .from('admins')
+      .select('user_id, name, email, created_at')
+      .order('created_at', { ascending: false });
+    if (error) {
+      throw new Error(error.message);
+    }
+    return { admins: data || [], missingServiceRoleKey: true, notice: payload.error };
+  }
+
+  throw new Error(payload.error || `Failed to fetch admins (${response.status})`);
+}
+
+/**
+ * Creates/promotes an admin user via /api/admin-users.
+ */
+export async function createAdminUser({ name, email, password, accessToken }) {
+  const response = await fetch('/api/admin-users', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ name, email, password }),
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload.error || `Failed to create admin (${response.status})`);
+  }
+  return payload;
+}
+
+/**
+ * Removes admin privileges via /api/admin-users.
+ */
+export async function removeAdminUser({ userId, accessToken }) {
+  const response = await fetch('/api/admin-users', {
+    method: 'DELETE',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ userId }),
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload.error || `Failed to remove admin (${response.status})`);
+  }
+  return payload;
+}
+
+/**
+ * Escapes a single CSV cell per RFC 4180.
+ */
+function escapeCsvCell(value) {
+  const str = String(value ?? '');
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+/**
+ * Builds and downloads a CSV file of orders.
+ */
+export function exportOrdersToCsv(orders = []) {
+  const headers = [
+    'Order ID',
+    'Status',
+    'Customer Name',
+    'Email',
+    'Phone',
+    'Address',
+    'PIN Code',
+    'Notes',
+    'Items',
+    'Total (INR)',
+    'Created At',
+    'Updated At',
+  ];
+
+  const rows = orders.map((o) => {
+    const itemsList = Array.isArray(o.items)
+      ? o.items.map((it) => `${it.name || 'Item'} x${it.quantity || 1}`).join('; ')
+      : '';
+    return [
+      o.id,
+      o.status,
+      o.customer_name,
+      o.customer_email,
+      o.customer_phone,
+      o.address,
+      o.pincode,
+      o.notes,
+      itemsList,
+      o.total,
+      o.created_at,
+      o.updated_at,
+    ].map(escapeCsvCell).join(',');
+  });
+
+  const csvContent = [headers.map(escapeCsvCell).join(','), ...rows].join('\r\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const dateTag = new Date().toISOString().slice(0, 10);
+  link.href = url;
+  link.setAttribute('download', `vanaj-orders-${dateTag}.csv`);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Subscribes to realtime postgres_changes on orders and feedback tables.
+ */
+export function subscribeToAdminRealtime({ onOrderChange, onCommentChange }) {
+  if (!isSupabaseConfigured || !supabase) return () => {};
+
+  const channel = supabase
+    .channel(`vanaj-admin-realtime-${Date.now()}`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'orders' },
+      (payload) => {
+        onOrderChange?.(payload);
+      }
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'feedback' },
+      (payload) => {
+        onCommentChange?.(payload);
+      }
+    )
+    .subscribe();
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}

@@ -100,6 +100,117 @@ export function getCartSummary(isHindi = false) {
   }
 }
 
+// Helper to add a product to the cart in localStorage without duplicate additions
+export function addProductToCart(itemOrQuery = 'shirt', quantity = 1, isHindi = false) {
+  const item = typeof itemOrQuery === 'string' ? findProductByQuery(itemOrQuery) : (itemOrQuery || findProductByQuery('shirt'));
+  const qty = Math.max(1, parseInt(quantity, 10) || 1);
+  if (typeof window === 'undefined') {
+    return { success: false, item, quantity: qty, summary: getCartSummary(isHindi), message: isHindi ? 'कार्ट अपडेट करने में असमर्थ।' : 'Unable to update cart.' };
+  }
+  try {
+    const saved = localStorage.getItem('marketplace_cart');
+    const cart = saved ? JSON.parse(saved) : [];
+    const safeCart = Array.isArray(cart) ? cart : [];
+    const existing = safeCart.find(i => i.id === item.id && i.name === item.name);
+    const updatedCart = existing
+      ? safeCart.map(i => (i.id === item.id && i.name === item.name) ? { ...i, quantity: (i.quantity || 1) + qty } : i)
+      : [...safeCart, { ...item, quantity: qty }];
+    localStorage.setItem('marketplace_cart', JSON.stringify(updatedCart));
+    const summary = getCartSummary(isHindi);
+    return {
+      success: true,
+      item,
+      quantity: qty,
+      summary,
+      message: isHindi
+        ? `${item.name} (${qty}) को आपकी शॉपिंग कार्ट में जोड़ दिया गया है। ${summary.text}`
+        : `Added ${qty} × ${item.name} (${item.discountPrice || item.price}) to your cart. ${summary.text}`
+    };
+  } catch {
+    return { success: false, item, quantity: qty, summary: getCartSummary(isHindi), message: isHindi ? 'कार्ट अपडेट करने में त्रुटि।' : 'Could not update your shopping cart.' };
+  }
+}
+
+// Helper to update quantity of a product already in the cart (or remove if <= 0)
+export function updateProductCartQuantity(itemKey = 'shirt', quantity = 1, isHindi = false) {
+  if (typeof window === 'undefined') return { success: false, message: isHindi ? 'कार्ट अपडेट करने में असमर्थ।' : 'Unable to update cart.' };
+  const qty = parseInt(quantity, 10);
+  if (Number.isNaN(qty)) {
+    return { success: false, message: isHindi ? 'कृपया सही संख्या बताएं।' : 'Please specify a valid quantity.' };
+  }
+  if (qty <= 0) {
+    return removeProductFromCart(itemKey, isHindi);
+  }
+  try {
+    const saved = localStorage.getItem('marketplace_cart');
+    const cart = saved ? JSON.parse(saved) : [];
+    if (!Array.isArray(cart) || cart.length === 0) {
+      return addProductToCart(itemKey, qty, isHindi);
+    }
+    const cleanKey = (itemKey || '').toLowerCase();
+    const idx = cart.findIndex(i => {
+      const name = (i.name || '').toLowerCase();
+      const keywords = Array.isArray(i.keywords) ? i.keywords.join(' ').toLowerCase() : '';
+      if (cleanKey.includes('shirt') && (/shirt|cloth|clothing|kurta|attire|saree/i.test(name) || i.category === 'Clothes')) {
+        return true;
+      }
+      return name.includes(cleanKey) || keywords.includes(cleanKey) || cleanKey.includes(name);
+    });
+    if (idx === -1) {
+      return addProductToCart(itemKey, qty, isHindi);
+    }
+    cart[idx] = { ...cart[idx], quantity: qty };
+    localStorage.setItem('marketplace_cart', JSON.stringify(cart));
+    const summary = getCartSummary(isHindi);
+    return {
+      success: true,
+      item: cart[idx],
+      quantity: qty,
+      summary,
+      message: isHindi
+        ? `${cart[idx].name} की मात्रा ${qty} कर दी गई है। ${summary.text}`
+        : `Updated ${cart[idx].name} quantity to ${qty}. ${summary.text}`
+    };
+  } catch {
+    return { success: false, message: isHindi ? 'कार्ट अपडेट करने में त्रुटि।' : 'Could not update your shopping cart.' };
+  }
+}
+
+// Helper to clear the cart in localStorage
+export function clearShoppingCart(isHindi = false) {
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem('marketplace_cart', JSON.stringify([]));
+    } catch {}
+  }
+  return {
+    success: true,
+    message: isHindi ? 'आपकी शॉपिंग कार्ट खाली कर दी गई है।' : 'Your shopping cart has been cleared.'
+  };
+}
+
+// Catalog lookup helper for voice agents & product questions
+export function getOrderableCatalog(categoryOrQuery = '') {
+  const clean = (categoryOrQuery || '').toLowerCase().trim();
+  const filtered = !clean
+    ? allMarketplaceItems
+    : allMarketplaceItems.filter(item =>
+        item.category.toLowerCase().includes(clean) ||
+        item.name.toLowerCase().includes(clean) ||
+        item.tribe.toLowerCase().includes(clean) ||
+        (item.keywords && item.keywords.some(k => k.toLowerCase().includes(clean)))
+      );
+  return (filtered.length > 0 ? filtered : allMarketplaceItems).slice(0, 15).map(item => ({
+    id: item.id,
+    name: item.name,
+    category: item.category,
+    tribe: item.tribe,
+    price: item.discountPrice || item.price,
+    originalPrice: item.price,
+    materials: item.materials
+  }));
+}
+
 // Helper to remove an item from the cart in localStorage with target verification & bilingual replies
 export function removeProductFromCart(itemKey = 'shirt', isHindi = false) {
   if (typeof window === 'undefined') return { success: false, reason: 'no_window', message: isHindi ? 'कार्ट अपडेट करने में असमर्थ।' : 'Unable to update cart.' };
@@ -474,30 +585,33 @@ export function executeVoiceAction(actionResult, navigate) {
       }
 
       case 'ADD_TO_CART': {
-        const itemToAdd = action.item || findProductByQuery(action.itemKey || 'shirt');
-        try {
-          const savedCart = localStorage.getItem('marketplace_cart');
-          const cart = savedCart ? JSON.parse(savedCart) : [];
-          const existing = Array.isArray(cart) ? cart.find(i => i.id === itemToAdd.id && i.name === itemToAdd.name) : null;
-          let updatedCart;
-          if (existing) {
-            updatedCart = cart.map(i => (i.id === itemToAdd.id && i.name === itemToAdd.name) ? { ...i, quantity: (i.quantity || 1) + 1 } : i);
-          } else {
-            updatedCart = [...(Array.isArray(cart) ? cart : []), { ...itemToAdd, quantity: 1 }];
-          }
-          localStorage.setItem('marketplace_cart', JSON.stringify(updatedCart));
-        } catch (e) {
-          console.warn('Could not write to localStorage cart:', e);
-        }
+        const isHindi = isHindiQuery(actionResult?.reply) || (typeof window !== 'undefined' && localStorage.getItem('vanaj_voice_lang') === 'hi-IN');
+        const res = addProductToCart(action.item || action.itemKey || 'shirt', action.quantity || 1, isHindi);
+        const itemToAdd = res.item;
 
         try {
-          sessionStorage.setItem('vanaj_pending_action', JSON.stringify({ type: 'ADD_TO_CART', item: itemToAdd }));
+          sessionStorage.setItem('vanaj_pending_action', JSON.stringify({ type: 'SYNC_CART', openCart: true, item: itemToAdd }));
         } catch {}
 
         if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('vanaj:cart-action', { detail: { action: 'ADD', item: itemToAdd } }));
+          window.dispatchEvent(new CustomEvent('vanaj:cart-action', { detail: { action: 'SYNC', openCart: true, item: itemToAdd } }));
         }
 
+        if (navigate) {
+          navigate(route || '/marketplace?openCart=true');
+        }
+        return;
+      }
+
+      case 'UPDATE_CART_QUANTITY': {
+        const isHindi = isHindiQuery(actionResult?.reply) || (typeof window !== 'undefined' && localStorage.getItem('vanaj_voice_lang') === 'hi-IN');
+        updateProductCartQuantity(action.itemKey || 'shirt', action.quantity ?? 1, isHindi);
+        try {
+          sessionStorage.setItem('vanaj_pending_action', JSON.stringify({ type: 'SYNC_CART', openCart: true }));
+        } catch {}
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('vanaj:cart-action', { detail: { action: 'SYNC', openCart: true } }));
+        }
         if (navigate) {
           navigate(route || '/marketplace?openCart=true');
         }
@@ -517,6 +631,13 @@ export function executeVoiceAction(actionResult, navigate) {
         return;
       }
 
+      case 'CLOSE_CART': {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('vanaj:cart-action', { detail: { action: 'CLOSE' } }));
+        }
+        return;
+      }
+
       case 'CHECKOUT': {
         try {
           sessionStorage.setItem('vanaj_pending_action', JSON.stringify({ type: 'CHECKOUT' }));
@@ -530,9 +651,32 @@ export function executeVoiceAction(actionResult, navigate) {
         return;
       }
 
-      case 'CLEAR_CART': {
+      case 'PREFILL_CHECKOUT': {
+        const details = action.details || {};
         try {
-          localStorage.setItem('marketplace_cart', JSON.stringify([]));
+          sessionStorage.setItem('vanaj_checkout_prefill', JSON.stringify(details));
+          sessionStorage.setItem('vanaj_pending_action', JSON.stringify({ type: 'CHECKOUT' }));
+        } catch {}
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('vanaj:checkout-prefill', { detail: details }));
+          window.dispatchEvent(new CustomEvent('vanaj:cart-action', { detail: { action: 'CHECKOUT' } }));
+        }
+        if (navigate) {
+          navigate(route || '/marketplace?checkout=true');
+        }
+        return;
+      }
+
+      case 'CLOSE_CHECKOUT': {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('vanaj:cart-action', { detail: { action: 'CLOSE_CHECKOUT' } }));
+        }
+        return;
+      }
+
+      case 'CLEAR_CART': {
+        clearShoppingCart();
+        try {
           sessionStorage.setItem('vanaj_pending_action', JSON.stringify({ type: 'CLEAR_CART' }));
         } catch {}
         if (typeof window !== 'undefined') {
@@ -1326,6 +1470,85 @@ export function getClientFallback(query) {
     category: isHindi ? 'Unrecognized - Hindi' : 'Unrecognized',
     source: 'client_fallback'
   };
+}
+
+// Strict imperative command matcher for live conversational transcripts (ElevenLabs Support Call).
+// Matches explicit site control, navigation, media, filter, translator, cart, and checkout commands
+// while ignoring open-ended support questions so conversational Q&A isn't interrupted.
+export function matchTranscriptCommand(query) {
+  const raw = (query || '').trim();
+  if (!raw || raw.length < 3) return null;
+  const clean = raw.toLowerCase();
+
+  // Always allow explicit cart inspection questions even though they contain "?"
+  const isCartInspection = /(what\s+is\s+in\s+my\s+cart|what'?s\s+in\s+my\s+cart|check\s+my\s+cart|what\s+is\s+my\s+total|what'?s\s+my\s+total|cart\s+total|मेरे\s*कार्ट\s*में\s*क्या\s*है|कार्ट\s*में\s*क्या\s*है|कुल\s*कितना\s*हुआ|cart\s*me\s*kya\s*hai|kul\s*kitna\s*hua)/i.test(clean);
+
+  // Skip open-ended informational questions (shipping, prices, materials, how-to) unless explicitly asking to open/show/navigate/cart
+  const looksLikeQuestion = !isCartInspection && (
+    clean.endsWith('?') ||
+    /^(why|how\s+long|how\s+much\s+does|how\s+do\s+i|when\s+will|where\s+is\s+my|can\s+you\s+tell\s+me|tell\s+me\s+about|what\s+is\s+the\s+(price|status|policy|delivery|material)|do\s+you\s+have|is\s+there)/i.test(clean)
+  );
+  if (looksLikeQuestion) return null;
+
+  // Explicit close cart / close checkout commands
+  if (/^(close|hide|exit)\s+(the\s+)?(cart|bag|shopping\s+cart)|कार्ट\s*बंद\s*करो|cart\s*band\s*karo$/i.test(clean)) {
+    return {
+      route: null,
+      reply: 'Closing your shopping cart.',
+      action: { type: 'CLOSE_CART' },
+      category: 'Cart - Close',
+      source: 'transcript_bridge'
+    };
+  }
+  if (/^(close|cancel|exit)\s+(the\s+)?checkout|चेकआउट\s*बंद\s*करो|checkout\s*band\s*karo$/i.test(clean)) {
+    return {
+      route: null,
+      reply: 'Closing checkout.',
+      action: { type: 'CLOSE_CHECKOUT' },
+      category: 'Checkout - Close',
+      source: 'transcript_bridge'
+    };
+  }
+
+  // Explicit navigation phrases for main sections & marketplace tabs (without triggering on single-word mentions inside sentences)
+  if (/(go\s+to|open|show|navigate\s+to|take\s+me\s+to|visit|switch\s+to)\s+(the\s+)?(home|homepage|main\s+page)/i.test(clean)) {
+    return { route: '/', reply: 'Taking you to the home page.', category: 'Home', source: 'transcript_bridge' };
+  }
+  if (/(go\s+to|open|show|navigate\s+to|take\s+me\s+to|visit|switch\s+to)\s+(the\s+)?(marketplace|shop|store)/i.test(clean)) {
+    return { route: '/marketplace', reply: 'Opening the Vanaj marketplace.', category: 'Marketplace', source: 'transcript_bridge' };
+  }
+  if (/(go\s+to|open|show|navigate\s+to|take\s+me\s+to|visit|switch\s+to)\s+(the\s+)?(tourism|destinations|places)/i.test(clean)) {
+    return { route: '/tourism', reply: 'Opening Jharkhand cultural tourism.', category: 'Tourism', source: 'transcript_bridge' };
+  }
+  if (/(go\s+to|open|show|navigate\s+to|take\s+me\s+to|visit|switch\s+to)\s+(the\s+)?(food|cuisine|dishes)/i.test(clean)) {
+    return { route: '/food', reply: 'Opening tribal cuisine and recipes.', category: 'Food', source: 'transcript_bridge' };
+  }
+  if (/(go\s+to|open|show|navigate\s+to|take\s+me\s+to|visit|switch\s+to)\s+(the\s+)?(dance|dances)/i.test(clean)) {
+    return { route: '/dance', reply: 'Opening the sacred dances of Jharkhand.', category: 'Dance', source: 'transcript_bridge' };
+  }
+  if (/(go\s+to|open|show|navigate\s+to|take\s+me\s+to|visit|switch\s+to)\s+(the\s+)?(languages?|translator)/i.test(clean)) {
+    return { route: '/languages', reply: 'Opening indigenous languages and translator.', category: 'Languages', source: 'transcript_bridge' };
+  }
+  if (/(show|open|switch\s+to)\s+(the\s+)?handicrafts?/i.test(clean)) {
+    return { route: '/marketplace?tab=Handicrafts', reply: 'Showing handicrafts in the marketplace.', action: { type: 'SWITCH_TAB', tab: 'Handicrafts' }, category: 'Marketplace - Handicrafts', source: 'transcript_bridge' };
+  }
+  if (/(show|open|switch\s+to)\s+(the\s+)?bamboo\s*crafts?/i.test(clean)) {
+    return { route: '/marketplace?tab=Bamboo+Crafts', reply: 'Showing bamboo crafts in the marketplace.', action: { type: 'SWITCH_TAB', tab: 'Bamboo Crafts' }, category: 'Marketplace - Bamboo Crafts', source: 'transcript_bridge' };
+  }
+
+  // Only pass through to getClientFallback when there is an explicit command intent (has action verb or matches a specific command pattern),
+  // never on bare single-noun conversational mentions like "shirt" or "food" or "home" or "language".
+  const hasActionVerbOrCommand =
+    isCartInspection ||
+    /(go\s+back|previous\s+page|scroll\s+(up|down|to\s+top)|go\s+to\s+top|play\s+|pause\s+|close\s+|next\s+|show\s+|open\s+|view\s+|filter\s+|search\s+|find\s+|translate\s+|add\s+.*to\s+(my\s+)?cart|add\s+(an?\s+)?(shirt|cloth|banki|bracelet|armlet|ring|necklace|hansuli|dhokra|bamboo|basket)|buy\s+(a\s+)?|remove\s+|delete\s+|clear\s+(the\s+)?cart|empty\s+(the\s+)?cart|checkout|proceed\s+to\s+checkout|place\s+(my\s+)?order|flip\s+(the\s+)?card|turn\s+(the\s+)?card|host\s+a\s+workshop|stop\s+(music|mandar|talking)|kholo|dikhao|chalao|hatao|jao|roko|palto|palat|khojo|dalo|kharido|khareedo|जाओ|दिखाओ|खोलो|चलाओ|रोको|हटाओ|पलटो|खोजो|अनुवाद|जोड़ो|चेकआउट)/i.test(clean);
+
+  if (!hasActionVerbOrCommand) return null;
+
+  const matched = getClientFallback(raw);
+  if (!matched || matched.category?.startsWith('Unrecognized') || matched.action?.type === 'SHOW_HELP' || matched.action?.type === 'STOP_TALKING') {
+    return null;
+  }
+  return matched;
 }
 
 let activeAudio = null;

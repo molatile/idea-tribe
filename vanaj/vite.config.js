@@ -4,6 +4,10 @@ import translateHandler from './api/translate.js';
 import voiceNavigateHandler from './api/voice-navigate.js';
 import ttsHandler from './api/tts.js';
 import elevenlabsSessionHandler from './api/elevenlabs-session.js';
+import automatedMessageHandler from './api/automated-message.js';
+import adminUsersHandler from './api/admin-users.js';
+import orderStatusEmailHandler from './api/order-status-email.js';
+import createOrderHandler from './api/create-order.js';
 
 function createApiMiddleware(apiHandler, envVars) {
   return (req, res) => {
@@ -35,6 +39,9 @@ function createApiMiddleware(apiHandler, envVars) {
         }
         const adaptedReq = {
           method: req.method,
+          headers: req.headers,
+          url: req.url,
+          query: Object.fromEntries(new URL(req.url || '/', 'http://localhost').searchParams),
           body: parsedBody
         };
         const adaptedRes = {
@@ -77,12 +84,20 @@ function localDevApiPlugin(envVars) {
       server.middlewares.use('/api/voice-navigate', createApiMiddleware(voiceNavigateHandler, envVars));
       server.middlewares.use('/api/tts', createApiMiddleware(ttsHandler, envVars));
       server.middlewares.use('/api/elevenlabs-session', createApiMiddleware(elevenlabsSessionHandler, envVars));
+      server.middlewares.use('/api/automated-message', createApiMiddleware(automatedMessageHandler, envVars));
+      server.middlewares.use('/api/admin-users', createApiMiddleware(adminUsersHandler, envVars));
+      server.middlewares.use('/api/order-status-email', createApiMiddleware(orderStatusEmailHandler, envVars));
+      server.middlewares.use('/api/create-order', createApiMiddleware(createOrderHandler, envVars));
     },
     configurePreviewServer(server) {
       server.middlewares.use('/api/translate', createApiMiddleware(translateHandler, envVars));
       server.middlewares.use('/api/voice-navigate', createApiMiddleware(voiceNavigateHandler, envVars));
       server.middlewares.use('/api/tts', createApiMiddleware(ttsHandler, envVars));
       server.middlewares.use('/api/elevenlabs-session', createApiMiddleware(elevenlabsSessionHandler, envVars));
+      server.middlewares.use('/api/automated-message', createApiMiddleware(automatedMessageHandler, envVars));
+      server.middlewares.use('/api/admin-users', createApiMiddleware(adminUsersHandler, envVars));
+      server.middlewares.use('/api/order-status-email', createApiMiddleware(orderStatusEmailHandler, envVars));
+      server.middlewares.use('/api/create-order', createApiMiddleware(createOrderHandler, envVars));
     }
   };
 }
@@ -107,7 +122,16 @@ export default defineConfig(({ mode }) => {
   const envVars = {
     GEMINI_API_KEY: geminiKey,
     ELEVENLABS_API_KEY: elevenlabsKey,
-    ELEVENLABS_AGENT_ID: elevenlabsAgentId
+    ELEVENLABS_AGENT_ID: elevenlabsAgentId,
+    ELEVENLABS_WHATSAPP_PHONE_NUMBER_ID: env.ELEVENLABS_WHATSAPP_PHONE_NUMBER_ID || process.env.ELEVENLABS_WHATSAPP_PHONE_NUMBER_ID,
+    ELEVENLABS_WHATSAPP_TEMPLATE_NAME: env.ELEVENLABS_WHATSAPP_TEMPLATE_NAME || process.env.ELEVENLABS_WHATSAPP_TEMPLATE_NAME,
+    TWILIO_ACCOUNT_SID: env.TWILIO_ACCOUNT_SID || process.env.TWILIO_ACCOUNT_SID,
+    TWILIO_AUTH_TOKEN: env.TWILIO_AUTH_TOKEN || process.env.TWILIO_AUTH_TOKEN,
+    TWILIO_PHONE_NUMBER: env.TWILIO_PHONE_NUMBER || process.env.TWILIO_PHONE_NUMBER,
+    SUPABASE_URL: process.env.SUPABASE_URL || env.SUPABASE_URL || env.VITE_SUPABASE_URL || process.env.VITE_SUPABASE_URL,
+    VITE_SUPABASE_URL: process.env.VITE_SUPABASE_URL || env.VITE_SUPABASE_URL,
+    VITE_SUPABASE_ANON_KEY: process.env.VITE_SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SERVICE_ROLE_KEY
   };
 
   return {

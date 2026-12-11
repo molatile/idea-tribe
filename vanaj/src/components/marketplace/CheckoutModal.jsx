@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   X, 
   CheckCircle, 
@@ -14,7 +14,9 @@ import {
   Sparkles,
   Info
 } from 'lucide-react';
-import { sendOrderReceipt, isEmailJsConfigured } from '../../services/emailService';
+import { sendOrderReceipt, isEmailJsConfigured, formatItemsSummary } from '../../services/emailService';
+import { createOrderInSupabase } from '../../services/orderService';
+import { sendAutomatedMessage, buildOrderConfirmationMessage } from '../../services/automatedMessageService';
 
 const parsePrice = (priceStr) => {
   if (!priceStr) return 0;
@@ -45,6 +47,53 @@ const CheckoutModal = ({ isOpen, onClose, items = [], onOrderSuccess }) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [completedOrder, setCompletedOrder] = useState(null);
+
+  // Sync voice-prefilled customer details and voice-completed orders
+  useEffect(() => {
+    const applyPrefill = (details) => {
+      if (!details || typeof details !== 'object') return;
+      setFormData((prev) => ({
+        name: details.name ?? prev.name,
+        email: details.email ?? prev.email,
+        phone: details.phone ?? prev.phone,
+        address: details.address ?? prev.address,
+        pincode: details.pincode ?? prev.pincode,
+        notes: details.notes ?? prev.notes,
+      }));
+    };
+
+    try {
+      const savedPrefill = sessionStorage.getItem('vanaj_checkout_prefill');
+      if (savedPrefill) {
+        applyPrefill(JSON.parse(savedPrefill));
+        sessionStorage.removeItem('vanaj_checkout_prefill');
+      }
+      if (isOpen) {
+        const savedCompleted = sessionStorage.getItem('vanaj_last_voice_order');
+        if (savedCompleted) {
+          setCompletedOrder(JSON.parse(savedCompleted));
+          sessionStorage.removeItem('vanaj_last_voice_order');
+        }
+      }
+    } catch {}
+
+    const handlePrefill = (e) => applyPrefill(e.detail);
+    const handleOrderCompleted = (e) => {
+      if (e.detail) {
+        setCompletedOrder(e.detail);
+        try {
+          sessionStorage.removeItem('vanaj_last_voice_order');
+        } catch {}
+      }
+    };
+
+    window.addEventListener('vanaj:checkout-prefill', handlePrefill);
+    window.addEventListener('vanaj:checkout-order-completed', handleOrderCompleted);
+    return () => {
+      window.removeEventListener('vanaj:checkout-prefill', handlePrefill);
+      window.removeEventListener('vanaj:checkout-order-completed', handleOrderCompleted);
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -95,10 +144,17 @@ const CheckoutModal = ({ isOpen, onClose, items = [], onOrderSuccess }) => {
       email: formData.email.trim(),
       phone: formData.phone.trim(),
       address: `${formData.address.trim()}${formData.pincode ? ` - PIN: ${formData.pincode.trim()}` : ''}`,
+      rawAddress: formData.address.trim(),
+      pincode: formData.pincode.trim(),
       notes: formData.notes.trim(),
     };
 
     try {
+      await createOrderInSupabase({
+        order: orderPayload,
+        customer: customerPayload,
+      });
+
       const result = await sendOrderReceipt({
         order: orderPayload,
         customer: customerPayload,
@@ -113,13 +169,30 @@ const CheckoutModal = ({ isOpen, onClose, items = [], onOrderSuccess }) => {
         isSimulated: result.simulated,
       });
 
+      const itemsSummaryText = formatItemsSummary(items);
+      sendAutomatedMessage({
+        channel: customerPayload.phone ? 'whatsapp' : 'in_app',
+        recipientPhone: customerPayload.phone,
+        customerName: customerPayload.name,
+        orderId,
+        totalAmount: `₹${totalAmount.toLocaleString('en-IN')}`,
+        itemsSummary: itemsSummaryText,
+        message: buildOrderConfirmationMessage({
+          orderId,
+          customerName: customerPayload.name,
+          itemsSummary: items.map(i => `${i.name} x${i.quantity || 1}`).join(', '),
+          totalAmount
+        }),
+        triggerType: 'order_confirmation'
+      }).catch(() => {});
+
       if (onOrderSuccess) {
         onOrderSuccess();
       }
     } catch (err) {
       console.error('Checkout error:', err);
       setErrorMessage(
-        err?.text || err?.message || 'Could not send the email receipt. Please verify your EmailJS setup in .env or try again.'
+        err?.text || err?.message || 'Could not save your order or send the receipt. Please try again.'
       );
     } finally {
       setIsSubmitting(false);
@@ -133,6 +206,9 @@ const CheckoutModal = ({ isOpen, onClose, items = [], onOrderSuccess }) => {
   const handleModalClose = () => {
     setCompletedOrder(null);
     setErrorMessage('');
+    try {
+      sessionStorage.removeItem('vanaj_last_voice_order');
+    } catch {}
     onClose();
   };
 

@@ -97,23 +97,38 @@ export default async function handler(req, res) {
     }
 
     if (!apiKey) {
-      return res.status(503).json({
-        error: 'ELEVENLABS_API_KEY is required for private signed WebSocket URLs.',
-        missingApiKey: true
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).json({
+        agentId,
+        connectionType: 'websocket',
+        publicAgent: true
       });
     }
 
-    const signedData = await fetchElevenLabsAuth('get-signed-url', agentId, apiKey);
-    if (!signedData?.signed_url) {
-      return res.status(502).json({ error: 'No signed URL returned by ElevenLabs.' });
-    }
+    try {
+      const signedData = await fetchElevenLabsAuth('get-signed-url', agentId, apiKey);
+      if (!signedData?.signed_url) {
+        return res.status(502).json({ error: 'No signed URL returned by ElevenLabs.' });
+      }
 
-    res.setHeader('Cache-Control', 'no-store');
-    return res.status(200).json({
-      signedUrl: signedData.signed_url,
-      connectionType: 'websocket',
-      agentId
-    });
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).json({
+        signedUrl: signedData.signed_url,
+        connectionType: 'websocket',
+        agentId
+      });
+    } catch (wsErr) {
+      // Allow public ElevenLabs agents to connect over WebSocket even if API key lacks convai_read
+      if (wsErr.status === 401 || wsErr.status === 403) {
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json({
+          agentId,
+          connectionType: 'websocket',
+          publicAgent: true
+        });
+      }
+      throw wsErr;
+    }
   } catch (err) {
     const status = err.status && err.status >= 400 && err.status < 600 ? err.status : 500;
     return res.status(status).json({
