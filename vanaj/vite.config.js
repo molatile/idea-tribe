@@ -8,6 +8,10 @@ import automatedMessageHandler from './api/automated-message.js';
 import adminUsersHandler from './api/admin-users.js';
 import orderStatusEmailHandler from './api/order-status-email.js';
 import createOrderHandler from './api/create-order.js';
+import catalogHandler from './api/catalog.js';
+import adminCatalogHandler from './api/admin-catalog.js';
+import tourismBookingsHandler from './api/tourism-bookings.js';
+import adminTourismBookingsHandler from './api/admin-tourism-bookings.js';
 
 function createApiMiddleware(apiHandler, envVars) {
   return (req, res) => {
@@ -88,6 +92,10 @@ function localDevApiPlugin(envVars) {
       server.middlewares.use('/api/admin-users', createApiMiddleware(adminUsersHandler, envVars));
       server.middlewares.use('/api/order-status-email', createApiMiddleware(orderStatusEmailHandler, envVars));
       server.middlewares.use('/api/create-order', createApiMiddleware(createOrderHandler, envVars));
+      server.middlewares.use('/api/catalog', createApiMiddleware(catalogHandler, envVars));
+      server.middlewares.use('/api/admin-catalog', createApiMiddleware(adminCatalogHandler, envVars));
+      server.middlewares.use('/api/tourism-bookings', createApiMiddleware(tourismBookingsHandler, envVars));
+      server.middlewares.use('/api/admin-tourism-bookings', createApiMiddleware(adminTourismBookingsHandler, envVars));
     },
     configurePreviewServer(server) {
       server.middlewares.use('/api/translate', createApiMiddleware(translateHandler, envVars));
@@ -98,6 +106,10 @@ function localDevApiPlugin(envVars) {
       server.middlewares.use('/api/admin-users', createApiMiddleware(adminUsersHandler, envVars));
       server.middlewares.use('/api/order-status-email', createApiMiddleware(orderStatusEmailHandler, envVars));
       server.middlewares.use('/api/create-order', createApiMiddleware(createOrderHandler, envVars));
+      server.middlewares.use('/api/catalog', createApiMiddleware(catalogHandler, envVars));
+      server.middlewares.use('/api/admin-catalog', createApiMiddleware(adminCatalogHandler, envVars));
+      server.middlewares.use('/api/tourism-bookings', createApiMiddleware(tourismBookingsHandler, envVars));
+      server.middlewares.use('/api/admin-tourism-bookings', createApiMiddleware(adminTourismBookingsHandler, envVars));
     }
   };
 }

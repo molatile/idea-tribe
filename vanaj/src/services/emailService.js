@@ -24,6 +24,11 @@ export const EMAILJS_CONFIG = {
     getEnvVar('VITE_EMAILJS_COMPLETION_TEMPLATE_ID') ||
     getEnvVar('VITE_EMAILJS_BUYER_TEMPLATE_ID') ||
     getEnvVar('VITE_EMAILJS_TEMPLATE_ID'),
+  // Tourism booking EmailJS templates (initial setup — only active when dedicated tourism template IDs are set)
+  tourismAdminTemplateId:
+    getEnvVar('VITE_EMAILJS_TOURISM_ADMIN_TEMPLATE_ID') ||
+    getEnvVar('VITE_EMAILJS_TOURISM_TEMPLATE_ID'),
+  tourismTravelerTemplateId: getEnvVar('VITE_EMAILJS_TOURISM_TRAVELER_TEMPLATE_ID'),
   // Fallback single template ID
   templateId: getEnvVar('VITE_EMAILJS_TEMPLATE_ID'),
   // The specific store owner email address where order receipts must go
@@ -53,6 +58,22 @@ export const isCompletionEmailConfigured = () => {
   );
 
   return hasService && hasKey && hasTemplate;
+};
+
+/**
+ * Checks whether dedicated Tourism Booking EmailJS templates are configured.
+ * Intentionally does NOT fall back to marketplace order templates.
+ */
+export const isTourismEmailJsConfigured = () => {
+  const hasService = Boolean(EMAILJS_CONFIG.serviceId && !EMAILJS_CONFIG.serviceId.includes('your_'));
+  const hasKey = Boolean(EMAILJS_CONFIG.publicKey && !EMAILJS_CONFIG.publicKey.includes('your_'));
+  const hasValidTpl = (val) => Boolean(val && !val.includes('your_') && !val.includes('xxxx'));
+  return (
+    hasService &&
+    hasKey &&
+    (hasValidTpl(EMAILJS_CONFIG.tourismAdminTemplateId) ||
+      hasValidTpl(EMAILJS_CONFIG.tourismTravelerTemplateId))
+  );
 };
 
 const getNormalizedItemDisplay = (item) => {
@@ -383,4 +404,129 @@ export const sendOrderCompletionEmail = async (order) => {
     const reason = err?.text || err?.message || 'EmailJS request failed';
     throw new Error(reason);
   }
+};
+
+/**
+ * Initial EmailJS setup for Tourism Booking notifications.
+ * Prepares full template params for admin + traveler; runs in safe simulated/ready mode
+ * until VITE_EMAILJS_TOURISM_ADMIN_TEMPLATE_ID (or VITE_EMAILJS_TOURISM_TEMPLATE_ID) is connected.
+ */
+export const sendTourismBookingEmails = async (booking) => {
+  const adminEmail = (EMAILJS_CONFIG.receiptEmail || 'orders@vanaj.org').trim();
+  const travelerEmail = String(booking?.customer_email || booking?.customerEmail || '').trim();
+  const bookingId = booking?.id || booking?.bookingId || `VNJ-TRM-${Date.now().toString(36).toUpperCase()}`;
+  const destinationName = booking?.destination_name || booking?.destinationName || 'Jharkhand Heritage Experience';
+  const bookingType = booking?.booking_type || booking?.bookingType || 'destination';
+  const preferredDate = booking?.preferred_date || booking?.preferredDate || 'Flexible';
+  const guests = booking?.guests || 1;
+  const duration = booking?.duration || 'Full Day';
+  const customerName = booking?.customer_name || booking?.customerName || 'Traveler';
+  const customerPhone = booking?.customer_phone || booking?.customerPhone || 'Not provided';
+  const pickupLocation = booking?.pickup_location || booking?.pickupLocation || 'To be confirmed';
+  const notes = booking?.notes || 'None';
+
+  const adminMessage = [
+    `New Tourism Booking Request (${bookingId})`,
+    `Experience: ${destinationName} (${bookingType})`,
+    `Preferred Date: ${preferredDate} | Guests: ${guests} | Duration: ${duration}`,
+    ``,
+    `Traveler Details:`,
+    `- Name: ${customerName}`,
+    `- Phone / WhatsApp: ${customerPhone}`,
+    `- Email: ${travelerEmail || 'Not provided'}`,
+    `- City / Pickup: ${pickupLocation}`,
+    `- Notes: ${notes}`,
+  ].join('\n');
+
+  const travelerMessage = [
+    `Johar ${customerName}!`,
+    `We have received your tourism booking request (${bookingId}) for ${destinationName}.`,
+    `Preferred Date: ${preferredDate} | Guests: ${guests}`,
+    `Our Vanaj coordinator will contact you soon on ${customerPhone} to confirm your itinerary.`,
+  ].join('\n');
+
+  const templateParams = {
+    booking_id: bookingId,
+    booking_type: bookingType,
+    destination_name: destinationName,
+    preferred_date: preferredDate,
+    guests,
+    duration,
+    customer_name: customerName,
+    name: customerName,
+    customer_phone: customerPhone,
+    phone: customerPhone,
+    customer_email: travelerEmail || 'Not provided',
+    email: travelerEmail || 'Not provided',
+    pickup_location: pickupLocation,
+    notes,
+    admin_email: adminEmail,
+    store_name: 'Vanaj Tribal Heritage Tourism',
+  };
+
+  if (!isTourismEmailJsConfigured()) {
+    console.info(
+      '[EmailJS Tourism Initial Setup] Prepared payload (live EmailJS tourism template not yet connected):',
+      { templateParams, adminEmail, travelerEmail }
+    );
+    return {
+      success: true,
+      simulated: true,
+      emailStatus: 'not_configured',
+      bookingId,
+      templateParams,
+    };
+  }
+
+  const results = { adminSent: false, travelerSent: false, errors: [] };
+
+  if (EMAILJS_CONFIG.tourismAdminTemplateId) {
+    try {
+      await emailjs.send(
+        EMAILJS_CONFIG.serviceId,
+        EMAILJS_CONFIG.tourismAdminTemplateId,
+        {
+          ...templateParams,
+          to_name: 'Vanaj Tourism Admin',
+          to_email: adminEmail,
+          recipient_email: adminEmail,
+          reply_to: travelerEmail || adminEmail,
+          message: adminMessage,
+        },
+        { publicKey: EMAILJS_CONFIG.publicKey }
+      );
+      results.adminSent = true;
+    } catch (err) {
+      results.errors.push(err?.text || err?.message || 'Admin tourism email failed');
+    }
+  }
+
+  if (EMAILJS_CONFIG.tourismTravelerTemplateId && travelerEmail) {
+    try {
+      await emailjs.send(
+        EMAILJS_CONFIG.serviceId,
+        EMAILJS_CONFIG.tourismTravelerTemplateId,
+        {
+          ...templateParams,
+          to_name: customerName,
+          to_email: travelerEmail,
+          recipient_email: travelerEmail,
+          reply_to: adminEmail,
+          message: travelerMessage,
+        },
+        { publicKey: EMAILJS_CONFIG.publicKey }
+      );
+      results.travelerSent = true;
+    } catch (err) {
+      results.errors.push(err?.text || err?.message || 'Traveler tourism email failed');
+    }
+  }
+
+  return {
+    success: results.errors.length === 0,
+    simulated: false,
+    emailStatus: results.adminSent || results.travelerSent ? 'sent' : 'failed',
+    bookingId,
+    results,
+  };
 };

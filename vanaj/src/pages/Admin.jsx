@@ -10,6 +10,8 @@ import {
   AlertCircle,
   Check,
   Radio,
+  LayoutGrid,
+  Compass,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../services/supabaseClient';
 import {
@@ -18,6 +20,9 @@ import {
   fetchAdminOrderById,
   fetchAdminComments,
   fetchAdminUsers,
+  fetchAdminTourismBookings,
+  updateAdminTourismBooking,
+  deleteAdminTourismBooking,
   markOrderCompleted,
   saveCompletionEmailSentAt,
   cancelAdminOrder,
@@ -32,9 +37,21 @@ import AdminLogin from '../components/admin/AdminLogin';
 import OrdersTab from '../components/admin/OrdersTab';
 import CommentsTab from '../components/admin/CommentsTab';
 import AdminsTab from '../components/admin/AdminsTab';
+import CatalogTab from '../components/admin/CatalogTab';
+import TourismBookingsTab from '../components/admin/TourismBookingsTab';
+import {
+  loadCatalogRows,
+  getAllLiveCatalogSections,
+  getCatalogMeta,
+  adminSaveCatalogItem,
+  adminRemoveCatalogItem,
+  subscribeToCatalogRealtime,
+} from '../services/catalogService';
 
 const TABS = [
   { id: 'orders', label: 'Orders', icon: Package },
+  { id: 'tourism_bookings', label: 'Tourism Bookings', icon: Compass },
+  { id: 'catalog', label: 'Site Content', icon: LayoutGrid },
   { id: 'comments', label: 'Comments', icon: MessageSquare },
   { id: 'admins', label: 'Admins', icon: Shield },
 ];
@@ -52,8 +69,13 @@ const Admin = () => {
 
   const [activeTab, setActiveTab] = useState('orders');
   const [orders, setOrders] = useState([]);
+  const [tourismBookings, setTourismBookings] = useState([]);
+  const [tourismTableMissing, setTourismTableMissing] = useState(false);
+  const [busyBookingIds, setBusyBookingIds] = useState({});
   const [comments, setComments] = useState([]);
   const [admins, setAdmins] = useState([]);
+  const [sectionsData, setSectionsData] = useState(() => getAllLiveCatalogSections());
+  const [catalogTableMissing, setCatalogTableMissing] = useState(false);
   const [missingServiceRoleKey, setMissingServiceRoleKey] = useState(false);
 
   const [dataLoading, setDataLoading] = useState(false);
@@ -140,15 +162,21 @@ const Admin = () => {
 
     setDataLoading(true);
     try {
-      const [ordersData, commentsData, adminsResult] = await Promise.all([
+      const [ordersData, commentsData, adminsResult, bookingsResult] = await Promise.all([
         fetchAdminOrders(),
         fetchAdminComments(),
         fetchAdminUsers(token),
+        fetchAdminTourismBookings(token).catch(() => ({ bookings: [], tableMissing: true })),
+        loadCatalogRows({ force: true }),
       ]);
       setOrders(ordersData);
       setComments(commentsData);
       setAdmins(adminsResult.admins || []);
       setMissingServiceRoleKey(Boolean(adminsResult.missingServiceRoleKey));
+      setTourismBookings(bookingsResult.bookings || []);
+      setTourismTableMissing(Boolean(bookingsResult.tableMissing));
+      setSectionsData(getAllLiveCatalogSections());
+      setCatalogTableMissing(getCatalogMeta().tableMissing);
     } catch (err) {
       setBanner({ type: 'error', text: err.message || 'Failed to load dashboard data.' });
     } finally {
@@ -190,9 +218,31 @@ const Admin = () => {
           setComments((prev) => prev.filter((c) => c.id !== payload.old.id));
         }
       },
+      onTourismBookingChange: (payload) => {
+        if (payload.eventType === 'INSERT' && payload.new) {
+          setTourismBookings((prev) => {
+            if (prev.some((b) => b.id === payload.new.id)) return prev;
+            return [payload.new, ...prev];
+          });
+        } else if (payload.eventType === 'UPDATE' && payload.new) {
+          setTourismBookings((prev) =>
+            prev.map((b) => (b.id === payload.new.id ? payload.new : b))
+          );
+        } else if (payload.eventType === 'DELETE' && payload.old) {
+          setTourismBookings((prev) => prev.filter((b) => b.id !== payload.old.id));
+        }
+      },
     });
 
-    return () => unsubscribe();
+    const unsubscribeCatalog = subscribeToCatalogRealtime(() => {
+      setSectionsData(getAllLiveCatalogSections());
+      setCatalogTableMissing(getCatalogMeta().tableMissing);
+    });
+
+    return () => {
+      unsubscribe();
+      unsubscribeCatalog();
+    };
   }, [adminProfile, session, loadDashboardData]);
 
   const handleSignIn = async ({ email, password }) => {
@@ -223,6 +273,7 @@ const Admin = () => {
     setSession(null);
     setAdminProfile(null);
     setOrders([]);
+    setTourismBookings([]);
     setComments([]);
     setAdmins([]);
     setAuthError('');
@@ -420,6 +471,110 @@ const Admin = () => {
     }
   };
 
+  const handleUpdateTourismBooking = async (bookingId, patch) => {
+    setBusyBookingIds((prev) => ({ ...prev, [bookingId]: true }));
+    try {
+      const result = await updateAdminTourismBooking({
+        id: bookingId,
+        status: patch.status,
+        adminNotes: patch.adminNotes,
+        accessToken: session?.access_token,
+      });
+      if (result.booking) {
+        setTourismBookings((prev) =>
+          prev.map((b) => (b.id === bookingId ? result.booking : b))
+        );
+      }
+      setTourismTableMissing(Boolean(result.tableMissing));
+      setBanner({
+        type: 'success',
+        text: patch.status
+          ? `Tourism booking ${bookingId} marked as ${patch.status}.`
+          : `Saved coordinator note for booking ${bookingId}.`,
+      });
+    } catch (err) {
+      setBanner({ type: 'error', text: err.message || 'Failed to update tourism booking.' });
+    } finally {
+      setBusyBookingIds((prev) => {
+        const next = { ...prev };
+        delete next[bookingId];
+        return next;
+      });
+    }
+  };
+
+  const handleDeleteTourismBooking = async (bookingId) => {
+    setBusyBookingIds((prev) => ({ ...prev, [bookingId]: true }));
+    try {
+      const result = await deleteAdminTourismBooking({
+        id: bookingId,
+        accessToken: session?.access_token,
+      });
+      setTourismBookings((prev) => prev.filter((b) => b.id !== bookingId));
+      setTourismTableMissing(Boolean(result.tableMissing));
+      setBanner({
+        type: 'success',
+        text: `Tourism booking ${bookingId} removed.`,
+      });
+    } catch (err) {
+      setBanner({ type: 'error', text: err.message || 'Failed to delete tourism booking.' });
+    } finally {
+      setBusyBookingIds((prev) => {
+        const next = { ...prev };
+        delete next[bookingId];
+        return next;
+      });
+    }
+  };
+
+  const handleSaveCatalogItem = async (section, item) => {
+    const isEditing = Boolean(item?.id);
+    try {
+      await adminSaveCatalogItem({
+        section,
+        item,
+        accessToken: session?.access_token,
+      });
+      setSectionsData(getAllLiveCatalogSections());
+      setCatalogTableMissing(getCatalogMeta().tableMissing);
+      setBanner({
+        type: 'success',
+        text: isEditing
+          ? `Updated "${item.name || item.word || 'item'}" on the live website.`
+          : `Permanently added "${item.name || item.word || 'item'}" to the live website.`,
+      });
+      return true;
+    } catch (err) {
+      setBanner({ type: 'error', text: err.message || 'Failed to save item.' });
+      return false;
+    }
+  };
+
+  const handleRemoveCatalogItem = async (section, id) => {
+    try {
+      await adminRemoveCatalogItem({
+        section,
+        id,
+        accessToken: session?.access_token,
+      });
+      setSectionsData(getAllLiveCatalogSections());
+      setCatalogTableMissing(getCatalogMeta().tableMissing);
+      setBanner({
+        type: 'success',
+        text: 'Item permanently removed from the live website.',
+      });
+      return true;
+    } catch (err) {
+      setBanner({ type: 'error', text: err.message || 'Failed to remove item.' });
+      return false;
+    }
+  };
+
+  const totalCatalogItems = useMemo(
+    () => Object.values(sectionsData).reduce((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0),
+    [sectionsData]
+  );
+
   const summary = useMemo(() => {
     const activeOrders = orders.filter(
       (o) => o.status === 'confirmed' || o.status === 'pending'
@@ -579,6 +734,10 @@ const Admin = () => {
               const count =
                 tab.id === 'orders'
                   ? orders.length
+                  : tab.id === 'tourism_bookings'
+                  ? tourismBookings.length
+                  : tab.id === 'catalog'
+                  ? totalCatalogItems
                   : tab.id === 'comments'
                   ? comments.length
                   : admins.length;
@@ -620,6 +779,27 @@ const Admin = () => {
               onRefresh={() => loadDashboardData(session)}
               onOrderAction={handleOrderAction}
               inFlightOrderIds={inFlightOrderIds}
+            />
+          )}
+
+          {activeTab === 'tourism_bookings' && (
+            <TourismBookingsTab
+              bookings={tourismBookings}
+              tableMissing={tourismTableMissing}
+              isLoading={dataLoading}
+              onRefresh={() => loadDashboardData(session)}
+              onUpdateBooking={handleUpdateTourismBooking}
+              onDeleteBooking={handleDeleteTourismBooking}
+              busyIds={busyBookingIds}
+            />
+          )}
+
+          {activeTab === 'catalog' && (
+            <CatalogTab
+              sectionsData={sectionsData}
+              tableMissing={catalogTableMissing}
+              onSaveItem={handleSaveCatalogItem}
+              onRemoveItem={handleRemoveCatalogItem}
             />
           )}
 

@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import FestivalStrip from '../components/shared/FestivalStrip';
 import OpportunitySection from '../components/shared/OpportunitySection';
+import { useCatalogSection } from '../services/catalogService';
 
 // --- SVG Patterns and Icons ---
 
@@ -42,61 +43,53 @@ const SohraiBorder = () => (
   </svg>
 );
 
-const TribalSymbols = [
-  {
-    tribe: 'Santhali',
-    name: 'Jaher Than',
-    meaning: 'Sacred Grove of the Sal Trees',
-    svg: (
-      <svg viewBox="0 0 100 100" className="w-24 h-24 mb-6 text-vanaj-ochre drop-shadow-[0_0_15px_rgba(201,149,42,0.4)]" fill="none" stroke="currentColor" strokeWidth="3">
-        <path d="M50 90 V30 M30 70 Q50 50 50 30 M70 70 Q50 50 50 30 M40 50 Q50 35 50 20 M60 50 Q50 35 50 20" strokeLinecap="round"/>
-        <circle cx="50" cy="15" r="4" fill="currentColor"/>
-        <circle cx="35" cy="40" r="3" fill="currentColor"/>
-        <circle cx="65" cy="40" r="3" fill="currentColor"/>
-      </svg>
-    )
-  },
-  {
-    tribe: 'Munda',
-    name: 'Sasandiri',
-    meaning: 'Ancestral Burial Stones',
-    svg: (
-      <svg viewBox="0 0 100 100" className="w-24 h-24 mb-6 text-vanaj-ochre drop-shadow-[0_0_15px_rgba(201,149,42,0.4)]" fill="none" stroke="currentColor" strokeWidth="3">
-        <rect x="20" y="60" width="60" height="20" rx="2" />
-        <rect x="35" y="30" width="30" height="30" rx="2" />
-        <circle cx="50" cy="45" r="5" fill="currentColor" />
-        <path d="M10 80 H90" strokeLinecap="round" />
-      </svg>
-    )
-  },
-  {
-    tribe: 'Oraon',
-    name: 'Mandar',
-    meaning: 'The Heartbeat of the Community',
-    svg: (
-      <svg viewBox="0 0 100 100" className="w-24 h-24 mb-6 text-vanaj-ochre drop-shadow-[0_0_15px_rgba(201,149,42,0.4)]" fill="none" stroke="currentColor" strokeWidth="3">
-        <path d="M25 30 L75 30 Q90 50 75 70 L25 70 Q10 50 25 30 Z" />
-        <line x1="25" y1="30" x2="75" y2="70" />
-        <line x1="75" y1="30" x2="25" y2="70" />
-        <line x1="50" y1="30" x2="50" y2="70" strokeDasharray="4 4" />
-      </svg>
-    )
-  },
-  {
-    tribe: 'Ho',
-    name: 'Lota',
-    meaning: 'Hospitality and Purity',
-    svg: (
-      <svg viewBox="0 0 100 100" className="w-24 h-24 mb-6 text-vanaj-ochre drop-shadow-[0_0_15px_rgba(201,149,42,0.4)]" fill="none" stroke="currentColor" strokeWidth="3">
-        <path d="M40 20 Q50 30 60 20" />
-        <path d="M35 20 C20 40 20 60 35 80 Q50 90 65 80 C80 60 80 40 65 20 Z" />
-        <path d="M30 40 H70 M25 60 H75" strokeDasharray="2 4" />
-      </svg>
-    )
+const SYMBOL_SVGS = {
+  'jaher-than': (
+    <svg viewBox="0 0 100 100" className="w-24 h-24 mb-6 text-vanaj-ochre drop-shadow-[0_0_15px_rgba(201,149,42,0.4)]" fill="none" stroke="currentColor" strokeWidth="3">
+      <path d="M50 90 V30 M30 70 Q50 50 50 30 M70 70 Q50 50 50 30 M40 50 Q50 35 50 20 M60 50 Q50 35 50 20" strokeLinecap="round"/>
+      <circle cx="50" cy="15" r="4" fill="currentColor"/>
+      <circle cx="35" cy="40" r="3" fill="currentColor"/>
+      <circle cx="65" cy="40" r="3" fill="currentColor"/>
+    </svg>
+  ),
+  sasandiri: (
+    <svg viewBox="0 0 100 100" className="w-24 h-24 mb-6 text-vanaj-ochre drop-shadow-[0_0_15px_rgba(201,149,42,0.4)]" fill="none" stroke="currentColor" strokeWidth="3">
+      <rect x="20" y="60" width="60" height="20" rx="2" />
+      <rect x="35" y="30" width="30" height="30" rx="2" />
+      <circle cx="50" cy="45" r="5" fill="currentColor" />
+      <path d="M10 80 H90" strokeLinecap="round" />
+    </svg>
+  ),
+  mandar: (
+    <svg viewBox="0 0 100 100" className="w-24 h-24 mb-6 text-vanaj-ochre drop-shadow-[0_0_15px_rgba(201,149,42,0.4)]" fill="none" stroke="currentColor" strokeWidth="3">
+      <path d="M25 30 L75 30 Q90 50 75 70 L25 70 Q10 50 25 30 Z" />
+      <line x1="25" y1="30" x2="75" y2="70" />
+      <line x1="75" y1="30" x2="25" y2="70" />
+      <line x1="50" y1="30" x2="50" y2="70" strokeDasharray="4 4" />
+    </svg>
+  ),
+  lota: (
+    <svg viewBox="0 0 100 100" className="w-24 h-24 mb-6 text-vanaj-ochre drop-shadow-[0_0_15px_rgba(201,149,42,0.4)]" fill="none" stroke="currentColor" strokeWidth="3">
+      <path d="M40 20 Q50 30 60 20" />
+      <path d="M35 20 C20 40 20 60 35 80 Q50 90 65 80 C80 60 80 40 65 20 Z" />
+      <path d="M30 40 H70 M25 60 H75" strokeDasharray="2 4" />
+    </svg>
+  ),
+};
+
+const renderSymbolVisual = (item) => {
+  if (item.iconKey && SYMBOL_SVGS[item.iconKey]) {
+    return SYMBOL_SVGS[item.iconKey];
   }
-];
+  return (
+    <div className="w-24 h-24 mb-6 rounded-full border-2 border-vanaj-ochre/60 bg-vanaj-ochre/10 flex items-center justify-center text-4xl drop-shadow-[0_0_15px_rgba(201,149,42,0.4)]">
+      {item.emoji || '🌿'}
+    </div>
+  );
+};
 
 const Home = () => {
+  const { items: tribalSymbols } = useCatalogSection('sacred_symbols');
   const sections = [
     { title: 'Dance & Rhythms', name: 'नृत्य', path: '/dance', desc: 'Experience the energetic Chhau and Santhali dances.', gradient: 'from-[#4A2E1B] to-[#C9952A]' },
     { title: 'Languages', name: 'भाषा', path: '/languages', desc: 'Explore the map of Santali, Ho, and Mundari.', gradient: 'from-[#3A2015] to-[#8B5E3C]' },
@@ -171,9 +164,9 @@ const Home = () => {
           </div>
           
           <div className="flex overflow-x-auto pb-12 snap-x snap-mandatory hide-scrollbar gap-8 md:grid md:grid-cols-4 md:gap-12 md:overflow-visible">
-            {TribalSymbols.map((item, idx) => (
-              <div key={idx} className="min-w-[280px] md:min-w-0 snap-center flex flex-col items-center text-center p-8 border border-[#3A2015] bg-[#22130A] rounded-lg transition-transform duration-500 hover:-translate-y-2 hover:border-vanaj-ochre/50 hover:shadow-[0_10px_40px_rgba(201,149,42,0.1)]">
-                {item.svg}
+            {tribalSymbols.map((item, idx) => (
+              <div key={item.id || idx} className="min-w-[280px] md:min-w-0 snap-center flex flex-col items-center text-center p-8 border border-[#3A2015] bg-[#22130A] rounded-lg transition-transform duration-500 hover:-translate-y-2 hover:border-vanaj-ochre/50 hover:shadow-[0_10px_40px_rgba(201,149,42,0.1)]">
+                {renderSymbolVisual(item)}
                 <h3 className="text-vanaj-ochre text-xl font-heading font-medium mb-1 tracking-wider">{item.tribe}</h3>
                 <h4 className="text-vanaj-cream text-lg font-medium mb-3">{item.name}</h4>
                 <p className="text-sm text-vanaj-cream/70 leading-relaxed font-light">{item.meaning}</p>

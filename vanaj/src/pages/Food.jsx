@@ -3,120 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, MapPin, Leaf, ChefHat, Calendar, Users, Heart } from 'lucide-react';
 import { getItemLikes, toggleItemLike } from '../utils/storage';
+import { useCatalogSection } from '../services/catalogService';
 import FeedbackSection from '../components/shared/FeedbackSection';
-
-const foodData = [
-  {
-    id: 1,
-    name: 'Chilka Roti',
-    tribe: 'Pan Jharkhand',
-    image: '/images/food/chilka%20roti-pan%20jharkhand%20(1).png',
-    ingredients: 'Rice, Chana Dal (Lentils)',
-    howItsMade: 'A batter of rice and chana dal is spread on a hot griddle and cooked like a crepe.',
-    season: 'Year-round, special occasions',
-    district: 'Ranchi, Khunti, and surrounding areas'
-  },
-  {
-    id: 2,
-    name: 'Da Mani',
-    tribe: 'Khariya tribe',
-    image: '/images/food/da%20mani-%20khariya.png',
-    ingredients: 'Rice, Lentils, local herbs',
-    howItsMade: 'A wholesome gruel made by boiling rice and lentils together until very soft.',
-    season: 'Winter',
-    district: 'Simdega, Gumla'
-  },
-  {
-    id: 3,
-    name: 'Dhuska',
-    tribe: 'Pan Jharkhand',
-    image: '/images/food/dhuska-pan%20jharkhand.png',
-    ingredients: 'Rice, Urad Dal, Chana Dal, Spices',
-    howItsMade: 'A fermented batter of soaked rice and lentils is deep-fried to make savory pancakes.',
-    season: 'Festivals like Holi, Diwali',
-    district: 'Across Jharkhand'
-  },
-  {
-    id: 4,
-    name: 'JIL Pitha',
-    tribe: 'Ho tribe',
-    image: '/images/food/JIL%20pitha-ho.png',
-    ingredients: 'Rice flour, Meat (often chicken or mutton)',
-    howItsMade: 'A stuffed dumpling where rice flour dough is filled with spiced meat and steamed or fried.',
-    season: 'Festivals and celebrations',
-    district: 'West Singhbhum'
-  },
-  {
-    id: 5,
-    name: 'Lapa Lapa',
-    tribe: 'Munda tribe',
-    image: '/images/food/lapa%20lapa-munda.jpg',
-    ingredients: 'Rice, Lentils, Local spices',
-    howItsMade: 'A traditional thick, savory porridge made slowly over firewood.',
-    season: 'Monsoon, Winter',
-    district: 'Khunti, Ranchi'
-  },
-  {
-    id: 6,
-    name: 'Maad Jhor',
-    tribe: 'Ho tribe',
-    image: '/images/food/maad%20jhor-ho.png',
-    ingredients: 'Rice water (Maad), local greens, herbs',
-    howItsMade: 'A nutritious soup prepared by boiling leftover rice water with wild edible greens.',
-    season: 'Summer',
-    district: 'West Singhbhum'
-  },
-  {
-    id: 7,
-    name: 'Mandia Pej',
-    tribe: 'Baiga/Munda tribe',
-    image: '/images/food/Mandia%20pej%20-baiga-munda.png',
-    ingredients: 'Ragi (Finger Millet), Water, Buttermilk',
-    howItsMade: 'A cooling, fermented gruel made from finger millet flour mixed with water and allowed to ferment.',
-    season: 'Summer',
-    district: 'Simdega, Gumla'
-  },
-  {
-    id: 8,
-    name: 'Meat Curry',
-    tribe: 'Kharia tribe',
-    image: '/images/food/meat%20curry-kharia%20tribe.jpeg',
-    ingredients: 'Meat, local spices, mustard oil',
-    howItsMade: 'Slow-cooked meat in a spicy, earthy gravy over a wood fire.',
-    season: 'Festivals, Weddings',
-    district: 'Simdega, Gumla'
-  },
-  {
-    id: 9,
-    name: 'Red Ant Chutney',
-    tribe: 'Santhali tribe',
-    image: '/images/food/red%20ant%20chutney-santhali.png',
-    ingredients: 'Red Ants, ant eggs, chillies, garlic, salt',
-    howItsMade: 'Red weaver ants and their eggs are crushed with chillies and garlic into a fiery, tangy paste.',
-    season: 'Summer',
-    district: 'Santhal Pargana region, Mayurbhanj borders'
-  },
-  {
-    id: 10,
-    name: 'Rugra',
-    tribe: 'Oraon tribe',
-    image: '/images/food/rugra-oraon.png',
-    ingredients: 'Rugra (local wild mushroom), onions, spices',
-    howItsMade: 'These indigenous puffball mushrooms are harvested during monsoons and cooked like a spicy meat curry.',
-    season: 'Monsoon (July-August)',
-    district: 'Ranchi, Gumla, Lohardaga'
-  },
-  {
-    id: 11,
-    name: 'Santhali Thali',
-    tribe: 'Santhali tribe',
-    image: '/images/food/santhali%20thali-santhali.png',
-    ingredients: 'Rice, Dal, Saag, various local sides',
-    howItsMade: 'A complete traditional meal featuring rice, lentil soup, wild greens, and side dishes served on a leaf plate.',
-    season: 'Year-round',
-    district: 'Dumka, Godda, Sahibganj'
-  }
-];
 
 const heroMessages = [
   {
@@ -137,13 +25,25 @@ const heroMessages = [
   }
 ];
 
-const TRIBES = ['All', 'Santhali', 'Ho', 'Oraon', 'Munda', 'Kharia', 'Pan Jharkhand'];
+const PRESET_TRIBES = ['All', 'Santhali', 'Ho', 'Oraon', 'Munda', 'Kharia', 'Pan Jharkhand'];
 
 export default function Food() {
   const [searchParams] = useSearchParams();
+  const { items: foodData } = useCatalogSection('food');
+  const foodDataRef = React.useRef(foodData);
+  useEffect(() => {
+    foodDataRef.current = foodData;
+  }, [foodData]);
   const [selectedFood, setSelectedFood] = useState(null);
   const [selectedTribe, setSelectedTribe] = useState('All');
   const [foodLikes, setFoodLikes] = useState(() => getItemLikes('food'));
+
+  const TRIBES = React.useMemo(() => {
+    const extra = foodData
+      .map((f) => String(f.tribe || '').trim())
+      .filter((tr) => tr && !PRESET_TRIBES.some((p) => tr.toLowerCase().includes(p.toLowerCase())));
+    return [...PRESET_TRIBES, ...Array.from(new Set(extra))];
+  }, [foodData]);
 
   const handleToggleFoodLike = (foodId) => {
     toggleItemLike('food', foodId, 36);
@@ -193,14 +93,14 @@ export default function Food() {
         setSelectedFood(matched);
       }
     }
-  }, [searchParams]);
+  }, [searchParams, foodData, TRIBES]);
 
   useEffect(() => {
     const handleVoiceSelectDish = (e) => {
       const dish = e.detail?.dish;
       if (dish) {
         const clean = dish.toLowerCase().trim();
-        const matched = foodData.find(f => 
+        const matched = foodDataRef.current.find(f => 
           f.name.toLowerCase().includes(clean) || clean.includes(f.name.toLowerCase())
         );
         if (matched) {

@@ -1,5 +1,5 @@
 // Voice Navigation, Control, and Speech Services for Vanaj
-import { findProductByQuery, allMarketplaceItems } from '../data/marketplaceData';
+import { findLiveProductByQuery, getLiveCatalogSection } from './catalogService';
 import { resolveDistrictName, districtInfo } from '../data/districtInfo';
 
 // Check Web Speech API availability
@@ -102,7 +102,7 @@ export function getCartSummary(isHindi = false) {
 
 // Helper to add a product to the cart in localStorage without duplicate additions
 export function addProductToCart(itemOrQuery = 'shirt', quantity = 1, isHindi = false) {
-  const item = typeof itemOrQuery === 'string' ? findProductByQuery(itemOrQuery) : (itemOrQuery || findProductByQuery('shirt'));
+  const item = typeof itemOrQuery === 'string' ? findLiveProductByQuery(itemOrQuery) : (itemOrQuery || findLiveProductByQuery('shirt'));
   const qty = Math.max(1, parseInt(quantity, 10) || 1);
   if (typeof window === 'undefined') {
     return { success: false, item, quantity: qty, summary: getCartSummary(isHindi), message: isHindi ? 'कार्ट अपडेट करने में असमर्थ।' : 'Unable to update cart.' };
@@ -192,15 +192,16 @@ export function clearShoppingCart(isHindi = false) {
 // Catalog lookup helper for voice agents & product questions
 export function getOrderableCatalog(categoryOrQuery = '') {
   const clean = (categoryOrQuery || '').toLowerCase().trim();
+  const liveItems = getLiveCatalogSection('marketplace');
   const filtered = !clean
-    ? allMarketplaceItems
-    : allMarketplaceItems.filter(item =>
-        item.category.toLowerCase().includes(clean) ||
-        item.name.toLowerCase().includes(clean) ||
-        item.tribe.toLowerCase().includes(clean) ||
-        (item.keywords && item.keywords.some(k => k.toLowerCase().includes(clean)))
+    ? liveItems
+    : liveItems.filter(item =>
+        String(item.category || '').toLowerCase().includes(clean) ||
+        String(item.name || '').toLowerCase().includes(clean) ||
+        String(item.tribe || '').toLowerCase().includes(clean) ||
+        (item.keywords && item.keywords.some(k => String(k).toLowerCase().includes(clean)))
       );
-  return (filtered.length > 0 ? filtered : allMarketplaceItems).slice(0, 15).map(item => ({
+  return (filtered.length > 0 ? filtered : liveItems).slice(0, 15).map(item => ({
     id: item.id,
     name: item.name,
     category: item.category,
@@ -270,7 +271,7 @@ export async function sendVoiceQuery(query, currentRoute = '/') {
     // Dynamic enrichment on client if cart or target check requires client state
     const isHindi = isHindiQuery(query) || (typeof window !== 'undefined' && localStorage.getItem('vanaj_voice_lang') === 'hi-IN');
     if (data.action?.type === 'ADD_TO_CART' && !data.action.item) {
-      data.action.item = findProductByQuery(data.action.itemKey || query);
+      data.action.item = findLiveProductByQuery(data.action.itemKey || query);
     } else if (data.action?.type === 'WHAT_IN_CART') {
       const summary = getCartSummary(isHindi);
       data.reply = summary.count === 0 
@@ -1234,7 +1235,7 @@ export function getClientFallback(query) {
 
   // Add items to cart
   if (/(add\s+(an?\s+)?(shirt|cloth|clothing|item|dress|saree|banki|bracelet|armlet|ring|necklace|hansuli|dhokra|bamboo|basket)|add\s+to\s+cart|buy\s+(a\s+)?shirt|add\s+items?|कार्ट\s*में\s*जोड़ो|शर्ट\s*खरीदो)/i.test(clean)) {
-    const item = findProductByQuery(clean);
+    const item = findLiveProductByQuery(clean);
     return {
       route: '/marketplace?openCart=true',
       reply: isHindi

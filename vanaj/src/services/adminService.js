@@ -341,9 +341,127 @@ export function exportOrdersToCsv(orders = []) {
 }
 
 /**
- * Subscribes to realtime postgres_changes on orders and feedback tables.
+ * Fetches all tourism booking requests via /api/admin-tourism-bookings.
  */
-export function subscribeToAdminRealtime({ onOrderChange, onCommentChange }) {
+export async function fetchAdminTourismBookings(accessToken) {
+  const response = await fetch('/api/admin-tourism-bookings', {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+    cache: 'no-store',
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload.error || `Failed to fetch tourism bookings (${response.status})`);
+  }
+  return {
+    bookings: payload.bookings || [],
+    tableMissing: Boolean(payload.tableMissing),
+    source: payload.source || 'supabase',
+  };
+}
+
+/**
+ * Updates a tourism booking status or admin notes via /api/admin-tourism-bookings.
+ */
+export async function updateAdminTourismBooking({ id, status, adminNotes, accessToken }) {
+  const response = await fetch('/api/admin-tourism-bookings', {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ id, status, adminNotes }),
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload.error || `Failed to update tourism booking (${response.status})`);
+  }
+  return payload;
+}
+
+/**
+ * Deletes a tourism booking via /api/admin-tourism-bookings.
+ */
+export async function deleteAdminTourismBooking({ id, accessToken }) {
+  const response = await fetch('/api/admin-tourism-bookings', {
+    method: 'DELETE',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ id }),
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload.error || `Failed to delete tourism booking (${response.status})`);
+  }
+  return payload;
+}
+
+/**
+ * Builds and downloads a CSV file of tourism bookings.
+ */
+export function exportTourismBookingsToCsv(bookings = []) {
+  const headers = [
+    'Booking ID',
+    'Status',
+    'Type',
+    'Experience / Destination',
+    'Preferred Date',
+    'Guests',
+    'Duration',
+    'Traveler Name',
+    'Phone',
+    'Email',
+    'Pickup Location',
+    'Special Requests',
+    'Admin Notes',
+    'Created At',
+  ];
+
+  const rows = bookings.map((b) =>
+    [
+      b.id,
+      b.status,
+      b.booking_type,
+      b.destination_name,
+      b.preferred_date,
+      b.guests,
+      b.duration,
+      b.customer_name,
+      b.customer_phone,
+      b.customer_email,
+      b.pickup_location,
+      b.notes,
+      b.admin_notes,
+      b.created_at,
+    ]
+      .map(escapeCsvCell)
+      .join(',')
+  );
+
+  const csvContent = [headers.map(escapeCsvCell).join(','), ...rows].join('\r\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const dateTag = new Date().toISOString().slice(0, 10);
+  link.href = url;
+  link.setAttribute('download', `vanaj-tourism-bookings-${dateTag}.csv`);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Subscribes to realtime postgres_changes on orders, feedback, and tourism_bookings tables.
+ */
+export function subscribeToAdminRealtime({ onOrderChange, onCommentChange, onTourismBookingChange }) {
   if (!isSupabaseConfigured || !supabase) return () => {};
 
   const channel = supabase
@@ -360,6 +478,13 @@ export function subscribeToAdminRealtime({ onOrderChange, onCommentChange }) {
       { event: '*', schema: 'public', table: 'feedback' },
       (payload) => {
         onCommentChange?.(payload);
+      }
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'tourism_bookings' },
+      (payload) => {
+        onTourismBookingChange?.(payload);
       }
     )
     .subscribe();

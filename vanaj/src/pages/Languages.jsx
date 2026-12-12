@@ -5,6 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import { X, Sparkles, Volume2, ArrowRightLeft, Globe, BookOpen, PenTool, Sun, Moon, Music, Flame, Wind, Feather, ChevronDown, Heart, ThumbsUp, Trash2 } from 'lucide-react';
 import jharkhandData from '../data/jharkhand.json';
 import { districtInfo, languageColors, languageHistories, resolveDistrictName } from '../data/districtInfo';
+import { useCatalogSection } from '../services/catalogService';
 import FeedbackSection from '../components/shared/FeedbackSection';
 import GeminiTranslator from '../components/languages/GeminiTranslator';
 import {
@@ -28,33 +29,6 @@ function MapClickHandler({ clearSelection }) {
   return null;
 }
 
-const flashcards = {
-  Santali: [
-    { word: 'Johar', meaning: 'Hello / Greetings' },
-    { word: 'Chet leka menama?', meaning: 'How are you?' },
-    { word: 'Boge ge menanya', meaning: 'I am fine' },
-    { word: 'Amak nyutum do chet?', meaning: 'What is your name?' },
-    { word: 'Inyak nyutum do...', meaning: 'My name is...' },
-    { word: 'Hẽ', meaning: 'Yes' },
-    { word: 'Ba', meaning: 'No' },
-    { word: 'Sari ge', meaning: 'Really' },
-    { word: 'Aadi sarhao', meaning: 'Thank you very much' },
-    { word: 'Daka jom keda?', meaning: 'Have you eaten?' }
-  ],
-  Mundari: [
-    { word: 'Johar', meaning: 'Hello' },
-    { word: 'Chilka menama?', meaning: 'How are you?' },
-    { word: 'Bugigi menaina', meaning: 'I am fine' },
-    { word: 'Am nutum chikana?', meaning: 'What is your name?' },
-    { word: 'Aing nutum...', meaning: 'My name is...' },
-    { word: 'Hoo', meaning: 'Yes' },
-    { word: 'Ka', meaning: 'No' },
-    { word: 'Eshuu marang', meaning: 'Thank you' },
-    { word: 'Mandi jom keda?', meaning: 'Have you eaten food?' },
-    { word: 'Sobenko johar', meaning: 'Greetings to everyone' }
-  ]
-};
-
 const jharkhandBounds = [
   [21.9, 83.2], // South West
   [25.5, 88.0]  // North East
@@ -62,6 +36,17 @@ const jharkhandBounds = [
 
 export default function Languages() {
   const [searchParams] = useSearchParams();
+  const { items: rawFlashcards } = useCatalogSection('flashcards');
+  const flashcards = React.useMemo(() => {
+    const grouped = {};
+    for (const card of rawFlashcards) {
+      const lang = card.language || 'Santali';
+      if (!grouped[lang]) grouped[lang] = [];
+      grouped[lang].push(card);
+    }
+    return grouped;
+  }, [rawFlashcards]);
+  const flashcardLanguages = React.useMemo(() => Object.keys(flashcards), [flashcards]);
   const [selectedDistrict, setSelectedDistrict] = useState(null);
   const selectedDistrictRef = useRef(null);
   const geoJsonRef = useRef(null);
@@ -69,6 +54,14 @@ export default function Languages() {
   const [activeTab, setActiveTab] = useState('Santali');
   const [focusedCardIndex, setFocusedCardIndex] = useState(0);
   const [flippedCardIndex, setFlippedCardIndex] = useState(null);
+
+  useEffect(() => {
+    if (flashcardLanguages.length > 0 && !flashcards[activeTab]) {
+      setActiveTab(flashcardLanguages[0]);
+      setFocusedCardIndex(0);
+      setFlippedCardIndex(null);
+    }
+  }, [flashcardLanguages, flashcards, activeTab]);
 
   const selectDistrictByName = (rawName) => {
     if (!rawName) return;
@@ -679,8 +672,8 @@ export default function Languages() {
                 </h2>
                 <p className="text-[#a0907d] text-sm mt-1">Master the ancient tongues (Tap card to flip)</p>
               </div>
-              <div className="flex gap-2">
-                {['Santali', 'Mundari'].map(lang => (
+              <div className="flex flex-wrap gap-2">
+                {flashcardLanguages.map(lang => (
                   <button
                     key={lang}
                     id={`flashcard-tab-${lang.toLowerCase()}`}
@@ -703,7 +696,7 @@ export default function Languages() {
             
             <div className="p-8 flex-1 overflow-y-auto custom-scrollbar">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {flashcards[activeTab].map((card, idx) => (
+                {(flashcards[activeTab] || []).map((card, idx) => (
                   <div 
                     key={idx} 
                     id={`flashcard-${idx}`}

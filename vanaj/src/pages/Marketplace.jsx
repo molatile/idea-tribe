@@ -5,13 +5,8 @@ import FeedbackSection from '../components/shared/FeedbackSection';
 import { getItemLikes, toggleItemLike } from '../utils/storage';
 import { Heart, ShoppingBag } from 'lucide-react';
 import CheckoutModal from '../components/marketplace/CheckoutModal';
-import {
-  clothesData,
-  ornamentsData,
-  handicraftsData,
-  bambooCraftsData,
-  necklacesData
-} from '../data/marketplaceData';
+import { MARKETPLACE_CATEGORIES } from '../data/siteDefaults';
+import { useCatalogSection } from '../services/catalogService';
 
 const ImageViewer = ({ item, onClose, onNext, onPrev, onAddToCart, onBuyNow }) => {
   const [loadedSrc, setLoadedSrc] = useState('');
@@ -356,7 +351,13 @@ const ProductCard = ({ item, isClothes, onSelect, onDirectBuy, onAddToCart, isLi
 
 const Marketplace = () => {
     const [searchParams] = useSearchParams();
-    const tabs = ['Clothes', 'Ornaments', 'Necklaces', 'Handicrafts', 'Bamboo Crafts'];
+    const { items: marketplaceItems } = useCatalogSection('marketplace');
+    const tabs = React.useMemo(() => {
+        const extra = marketplaceItems
+            .map((i) => i.category)
+            .filter((cat) => cat && !MARKETPLACE_CATEGORIES.some((c) => c.toLowerCase() === cat.toLowerCase()));
+        return [...MARKETPLACE_CATEGORIES, ...Array.from(new Set(extra))];
+    }, [marketplaceItems]);
     const [activeTab, setActiveTab] = useState('Clothes');
     const [selectedImageIndex, setSelectedImageIndex] = useState(null);
     const [marketLikes, setMarketLikes] = useState(() => getItemLikes('marketplace'));
@@ -593,16 +594,19 @@ const Marketplace = () => {
         };
     }, [selectedImageIndex]);
 
-    const activeData = activeTab === 'Clothes' ? clothesData : (activeTab === 'Ornaments' ? ornamentsData : (activeTab === 'Necklaces' ? necklacesData : (activeTab === 'Handicrafts' ? handicraftsData : (activeTab === 'Bamboo Crafts' ? bambooCraftsData : []))));
+    const activeData = React.useMemo(
+        () => marketplaceItems.filter((item) => String(item.category || '').toLowerCase() === activeTab.toLowerCase()),
+        [marketplaceItems, activeTab]
+    );
 
     const handleNext = () => {
-        if (selectedImageIndex !== null) {
+        if (selectedImageIndex !== null && activeData.length > 0) {
             setSelectedImageIndex((selectedImageIndex + 1) % activeData.length);
         }
     };
 
     const handlePrev = () => {
-        if (selectedImageIndex !== null) {
+        if (selectedImageIndex !== null && activeData.length > 0) {
             setSelectedImageIndex((selectedImageIndex - 1 + activeData.length) % activeData.length);
         }
     };
@@ -697,7 +701,7 @@ const Marketplace = () => {
             <FeedbackSection vertical="marketplace" theme="light" />
 
             {/* Image Viewer Modal */}
-            {selectedImageIndex !== null && (
+            {selectedImageIndex !== null && activeData[selectedImageIndex] && (
                 <ImageViewer 
                     item={activeData[selectedImageIndex]} 
                     items={activeData}

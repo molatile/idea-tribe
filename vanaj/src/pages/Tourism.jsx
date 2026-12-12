@@ -6,8 +6,10 @@ import { motion, useInView, useAnimation } from 'framer-motion';
 import { MapContainer, TileLayer, Marker, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { tourismData } from '../data/tourismData';
+import { PLACE_TYPES } from '../data/siteDefaults';
+import { useCatalogSection } from '../services/catalogService';
 import FeedbackSection from '../components/shared/FeedbackSection';
+import BookTourismWorkflow, { BookTourismModal } from '../components/tourism/BookTourismWorkflow';
 
 // Fix for default marker icon in leaflet
 delete L.Icon.Default.prototype._getIconUrl;
@@ -44,140 +46,7 @@ const MapUpdater = ({ coordinates }) => {
   return null;
 };
 
-const Filters = ['All', 'Waterfall', 'Wildlife', 'Temple', 'Valley', 'Lake', 'Heritage'];
-
-const workshops = [
-  { 
-    id: 1, 
-    name: 'Dokra Metal Casting', 
-    artisan: { name: 'Birsa Munda', tribe: 'Munda', experience: '15 Years', avatar: 'https://api.dicebear.com/8.x/avataaars/svg?seed=Birsa' }, 
-    duration: '2 hours', 
-    price: '₹950', 
-    difficulty: 'Intermediate',
-    languages: 'Hindi, Sadri',
-    seats: { filled: 8, total: 12 },
-    learn: ['Wax modeling techniques', 'Clay mould preparation', 'Metal pouring process'],
-    image: 'https://images.unsplash.com/photo-1606760227091-3dd870d97f1d?auto=format&fit=crop&q=80&w=800',
-    about: 'Dhokra is a 4,000-year-old lost-wax metal casting technique, one of India\'s oldest craft traditions.'
-  },
-  { 
-    id: 2, 
-    name: 'Paitkar Scroll Painting', 
-    artisan: { name: 'Sumi Santal', tribe: 'Santali', experience: '20 Years', avatar: 'https://api.dicebear.com/8.x/avataaars/svg?seed=Sumi' }, 
-    duration: '3 hours', 
-    price: '₹800', 
-    difficulty: 'Beginner',
-    languages: 'Santali, Hindi',
-    seats: { filled: 11, total: 15 },
-    learn: ['Making natural colors', 'Traditional storytelling', 'Brush strokes technique'],
-    image: 'https://images.unsplash.com/photo-1579783902614-a3fb3927b6a5?auto=format&fit=crop&q=80&w=800',
-    about: 'Paitkar is a scroll-based storytelling art where the artist paints myths and daily life panel by panel.'
-  },
-  { 
-    id: 3, 
-    name: 'Bamboo Craft Making', 
-    artisan: { name: 'Mangal Ho', tribe: 'Ho', experience: '10 Years', avatar: 'https://api.dicebear.com/8.x/avataaars/svg?seed=Mangal' }, 
-    duration: '2 hours', 
-    price: '₹900', 
-    difficulty: 'Beginner',
-    languages: 'Ho, Hindi',
-    seats: { filled: 5, total: 10 },
-    learn: ['Bamboo splitting', 'Basic weaving patterns', 'Finishing and polishing'],
-    image: 'https://images.unsplash.com/photo-1528698827591-e19ccd7bc23d?auto=format&fit=crop&q=80&w=800',
-    about: 'A GI-tagged craft of Jharkhand\'s Mohli tribes using a unique foot-based slicing technique to split bamboo.'
-  },
-  { 
-    id: 4, 
-    name: 'Tribal Cooking', 
-    artisan: { name: 'Sunita Oraon', tribe: 'Oraon', experience: '25 Years', avatar: 'https://api.dicebear.com/8.x/avataaars/svg?seed=Sunita' }, 
-    duration: '2.5 hours', 
-    price: '₹800', 
-    difficulty: 'Beginner',
-    languages: 'Kurukh, Hindi',
-    seats: { filled: 12, total: 12 },
-    learn: ['Identifying local herbs', 'Traditional fire cooking', 'Plating in Sal leaves'],
-    image: 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&q=80&w=800',
-    about: 'Tribal food relies on rice, pulses, foraged greens, wild fungi and river fish — cooked slow on clay hearths.'
-  },
-  { 
-    id: 5, 
-    name: 'Sohrai Art Painting', 
-    artisan: { name: 'Rani Oraon', tribe: 'Oraon', experience: '12 Years', avatar: 'https://api.dicebear.com/8.x/avataaars/svg?seed=Rani' }, 
-    duration: '2 hours', 
-    price: '₹800', 
-    difficulty: 'Beginner',
-    languages: 'Hindi, English',
-    seats: { filled: 3, total: 15 },
-    learn: ['Mud wall preparation', 'Clay color mixing', 'Traditional motifs'],
-    image: 'https://images.unsplash.com/photo-1618220179428-22790b461013?auto=format&fit=crop&q=80&w=800',
-    about: 'An ancient mural art painted by tribal women on mud walls during harvest festivals using natural earth pigments.'
-  },
-  { 
-    id: 6, 
-    name: 'Tribal Dance Learning', 
-    artisan: { name: 'Karma Group', tribe: 'Multiple', experience: '30 Years', avatar: 'https://api.dicebear.com/8.x/avataaars/svg?seed=Karma' }, 
-    duration: '1.5 hours', 
-    price: '₹800', 
-    difficulty: 'Beginner',
-    languages: 'Hindi, Sadri',
-    seats: { filled: 18, total: 20 },
-    learn: ['Basic footwork', 'Matching mandar beats', 'Group coordination'],
-    image: 'https://images.unsplash.com/photo-1516307365426-bea591f05011?auto=format&fit=crop&q=80&w=800',
-    about: 'Jharkhand\'s tribal dances — Jhumair, Chhau, Karma, Paika — are tied to festivals and community life.'
-  },
-  { 
-    id: 7, 
-    name: 'Tribal Silver Jewelry Making', 
-    artisan: { name: 'Budhu Lohra', tribe: 'Lohra', experience: '22 Years', avatar: 'https://api.dicebear.com/8.x/avataaars/svg?seed=Budhu' }, 
-    duration: '4 hours', 
-    price: '₹3500', 
-    difficulty: 'Advanced',
-    languages: 'Hindi, Sadri',
-    seats: { filled: 4, total: 8 },
-    learn: ['Silver wire drawing', 'Bead weaving techniques', 'Traditional motif design'],
-    image: 'https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?auto=format&fit=crop&q=80&w=800',
-    about: 'Craft authentic tribal jewelry using silver, brass, and colorful beads, learning techniques passed down through generations of the Lohra community.'
-  },
-  { 
-    id: 8, 
-    name: 'Kuchai Silk Weaving Masterclass', 
-    artisan: { name: 'Sita Devi', tribe: 'Santhal', experience: '35 Years', avatar: 'https://api.dicebear.com/8.x/avataaars/svg?seed=Sita' }, 
-    duration: '6 hours', 
-    price: '₹4500', 
-    difficulty: 'Intermediate',
-    languages: 'Santhali, Hindi',
-    seats: { filled: 2, total: 5 },
-    learn: ['Tussar silk cocoon processing', 'Yarn spinning', 'Handloom weaving basics'],
-    image: 'https://images.unsplash.com/photo-1558591710-4b4a1ae0f04d?auto=format&fit=crop&q=80&w=800',
-    about: 'An immersive full-day experience in Kuchai silk weaving. Learn the organic process of creating famous Jharkhand Tussar silk from cocoon to cloth.'
-  },
-  { 
-    id: 9, 
-    name: 'Chhau Mask Crafting', 
-    artisan: { name: 'Gurunath', tribe: 'Bhumij', experience: '28 Years', avatar: 'https://api.dicebear.com/8.x/avataaars/svg?seed=Gurunath' }, 
-    duration: '5 hours', 
-    price: '₹2800', 
-    difficulty: 'Intermediate',
-    languages: 'Bengali, Hindi',
-    seats: { filled: 6, total: 10 },
-    learn: ['Paper mache layering', 'Clay modeling', 'Mythological painting'],
-    image: 'https://images.unsplash.com/photo-1580136608260-4eb11f4b24fe?auto=format&fit=crop&q=80&w=800',
-    about: 'Design and paint a traditional Seraikela Chhau mask, understanding the deep mythological significance of the colors and expressions.'
-  },
-  { 
-    id: 10, 
-    name: 'Jadopatia Scroll Painting', 
-    artisan: { name: 'Ram Jadu Patua', tribe: 'Jadu Patua', experience: '18 Years', avatar: 'https://api.dicebear.com/8.x/avataaars/svg?seed=Ram' }, 
-    duration: '3.5 hours', 
-    price: '₹1500', 
-    difficulty: 'Beginner',
-    languages: 'Santhali, Hindi',
-    seats: { filled: 8, total: 12 },
-    learn: ['Creating continuous scrolls', 'Natural pigment extraction', 'Folk storytelling'],
-    image: 'https://images.unsplash.com/photo-1582562124811-c09040d0a901?auto=format&fit=crop&q=80&w=800',
-    about: 'Join the magic painters (Jadu Patua) of Santhal Pargana to create narrative scroll paintings that illustrate local myths and folklore.'
-  }
-];
+const Filters = ['All', ...PLACE_TYPES];
 
 const CountUp = ({ end, duration = 2, suffix = '' }) => {
   const [count, setCount] = useState(0);
@@ -375,8 +244,14 @@ const HostWorkshopForm = () => {
 
 const Tourism = () => {
   const [searchParams] = useSearchParams();
+  const { items: tourismData } = useCatalogSection('tourism_places');
+  const { items: workshops } = useCatalogSection('workshops');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState('All');
+  const tourismDataRef = useRef(tourismData);
+  useEffect(() => {
+    tourismDataRef.current = tourismData;
+  }, [tourismData]);
 
   useEffect(() => {
     // Process pending actions from sessionStorage
@@ -409,7 +284,7 @@ const Tourism = () => {
           sessionStorage.removeItem('vanaj_pending_action');
         } else if (pending && pending.type === 'SELECT_SPOT') {
           const cleanSpot = (pending.spot || '').toLowerCase().trim();
-          const matched = tourismData.find(loc => 
+          const matched = tourismDataRef.current.find(loc => 
             loc.name.toLowerCase().includes(cleanSpot) || cleanSpot.includes(loc.name.toLowerCase())
           );
           if (matched) setSelectedLocation(matched);
@@ -449,6 +324,11 @@ const Tourism = () => {
           if (input) input.focus();
         }
       }, 200);
+    } else if (sectionParam === 'book-tourism') {
+      setTimeout(() => {
+        const sec = document.getElementById('book-tourism-section');
+        if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 200);
     }
 
     const spotParam = searchParams.get('spot') || searchParams.get('destination') || searchParams.get('place');
@@ -463,7 +343,7 @@ const Tourism = () => {
         setSelectedLocation(matched);
       }
     }
-  }, [searchParams]);
+  }, [searchParams, tourismData]);
 
   // Real-time Voice Command Listener for Tourism Destinations, Filters & Sections
   useEffect(() => {
@@ -471,7 +351,7 @@ const Tourism = () => {
       const spotName = e.detail?.spot;
       if (spotName) {
         const clean = spotName.toLowerCase().trim();
-        const matched = tourismData.find(loc => 
+        const matched = tourismDataRef.current.find(loc => 
           loc.name.toLowerCase().includes(clean) || clean.includes(loc.name.toLowerCase())
         );
         if (matched) {
@@ -507,6 +387,9 @@ const Tourism = () => {
           const input = sec.querySelector('input');
           if (input) input.focus();
         }
+      } else if (section === 'book-tourism') {
+        const sec = document.getElementById('book-tourism-section');
+        if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     };
 
@@ -525,6 +408,13 @@ const Tourism = () => {
 
   const [selectedLocation, setSelectedLocation] = useState(null);
   const [tourismLikes, setTourismLikes] = useState(() => getItemLikes('tourism'));
+  const [bookingModalOpen, setBookingModalOpen] = useState(false);
+  const [bookingInitialSelection, setBookingInitialSelection] = useState(null);
+
+  const openBookingFor = (selection) => {
+    setBookingInitialSelection(selection);
+    setBookingModalOpen(true);
+  };
 
   const handleToggleTourismLike = (locId) => {
     toggleItemLike('tourism', locId, 54);
@@ -541,6 +431,9 @@ const Tourism = () => {
   });
 
   if (selectedLocation) {
+    const coords = Array.isArray(selectedLocation.coordinates) && selectedLocation.coordinates.length === 2
+      ? selectedLocation.coordinates
+      : [23.3441, 85.3096];
     return (
       <div className="min-h-screen bg-vanaj-cream pt-20">
         {/* Detail View */}
@@ -579,9 +472,19 @@ const Tourism = () => {
                     </span>
                   </div>
                 </div>
-                <button className="px-8 py-3 bg-vanaj-green text-white font-medium rounded-lg hover:bg-vanaj-dark transition-colors disabled:opacity-50 group relative cursor-not-allowed w-full md:w-auto text-center" disabled>
-                  <span className="group-hover:opacity-0 transition-opacity">Book Visit</span>
-                  <span className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">Coming Soon</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openBookingFor({
+                      bookingType: 'destination',
+                      destinationId: String(selectedLocation.id || ''),
+                      destinationName: selectedLocation.name,
+                    })
+                  }
+                  className="px-8 py-3 bg-vanaj-green text-white font-semibold rounded-xl hover:bg-vanaj-dark transition-colors shadow-md w-full md:w-auto text-center inline-flex items-center justify-center gap-2"
+                >
+                  <Calendar className="w-4 h-4" />
+                  Book Visit
                 </button>
               </div>
 
@@ -627,7 +530,7 @@ const Tourism = () => {
                 <div className="lg:col-span-1">
                   <div className="rounded-xl overflow-hidden border border-vanaj-dark/10 h-80 sticky top-24 shadow-sm z-0">
                     <MapContainer 
-                      center={selectedLocation.coordinates} 
+                      center={coords} 
                       zoom={13} 
                       scrollWheelZoom={false}
                       className="w-full h-full z-0"
@@ -637,8 +540,8 @@ const Tourism = () => {
                         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                       />
-                      <Marker position={selectedLocation.coordinates} icon={ochreIcon} />
-                      <MapUpdater coordinates={selectedLocation.coordinates} />
+                      <Marker position={coords} icon={ochreIcon} />
+                      <MapUpdater coordinates={coords} />
                     </MapContainer>
                   </div>
                 </div>
@@ -646,6 +549,14 @@ const Tourism = () => {
             </div>
           </div>
         </div>
+
+        <BookTourismModal
+          isOpen={bookingModalOpen}
+          onClose={() => setBookingModalOpen(false)}
+          tourismPlaces={tourismData}
+          workshops={workshops}
+          initialSelection={bookingInitialSelection}
+        />
       </div>
     );
   }
@@ -660,9 +571,21 @@ const Tourism = () => {
           <h1 className="text-4xl md:text-6xl lg:text-7xl font-heading text-white mb-6">
             Explore <span className="text-vanaj-ochre">Jharkhand</span>
           </h1>
-          <p className="text-lg md:text-xl max-w-2xl mx-auto text-vanaj-cream/90 font-medium">
+          <p className="text-lg md:text-xl max-w-2xl mx-auto text-vanaj-cream/90 font-medium mb-8">
             Discover the untold stories of nature, wildlife, and ancient heritage in the land of forests.
           </p>
+          <a
+            href="#book-tourism-section"
+            onClick={(e) => {
+              e.preventDefault();
+              document.getElementById('book-tourism-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-vanaj-ochre hover:bg-[#d6a540] text-vanaj-dark font-bold text-sm sm:text-base shadow-lg transition-all"
+          >
+            <Calendar className="w-4 h-4" />
+            Book a Tourism Experience
+            <ChevronRight className="w-4 h-4" />
+          </a>
         </div>
       </section>
 
@@ -798,7 +721,7 @@ const Tourism = () => {
           <div className="flex flex-wrap justify-center gap-8 md:gap-16">
             <div className="text-center">
               <div className="text-4xl font-heading text-vanaj-ochre mb-2">
-                <CountUp end={10} />
+                <CountUp end={workshops.length} />
               </div>
               <div className="text-vanaj-cream/60 uppercase tracking-widest text-sm font-medium">Workshops</div>
             </div>
@@ -821,7 +744,17 @@ const Tourism = () => {
       {/* Workshop Showcase */}
       <section id="workshops-section" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 -mt-10 relative z-20 scroll-mt-24">
         <div className="flex overflow-x-auto md:grid md:grid-cols-2 lg:grid-cols-3 gap-8 pb-8 snap-x snap-mandatory md:snap-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-          {workshops.map((workshop) => (
+          {workshops.map((workshop) => {
+            const artisan = workshop.artisan || {
+              name: 'Tribal Master Artisan',
+              tribe: 'Jharkhand',
+              avatar: 'https://api.dicebear.com/8.x/avataaars/svg?seed=Artisan',
+            };
+            const seats = workshop.seats || { filled: 0, total: 12 };
+            const totalSeats = Math.max(1, Number(seats.total) || 12);
+            const filledSeats = Math.min(totalSeats, Math.max(0, Number(seats.filled) || 0));
+            const learnPoints = Array.isArray(workshop.learn) ? workshop.learn : [];
+            return (
             <div key={workshop.id} className="min-w-[300px] w-[85vw] md:w-auto snap-center group relative h-[500px] rounded-3xl overflow-hidden shadow-2xl cursor-pointer">
               {/* Background Image */}
               <div className="absolute inset-0">
@@ -838,10 +771,10 @@ const Tourism = () => {
               <div className="absolute inset-x-0 bottom-0 p-6 flex flex-col justify-end transition-all duration-500 group-hover:opacity-0 group-hover:translate-y-4">
                 <h3 className="text-3xl font-heading text-vanaj-cream mb-2 leading-tight">{workshop.name}</h3>
                 <div className="flex items-center gap-3 mb-4">
-                  <img src={workshop.artisan.avatar} alt={workshop.artisan.name} className="w-10 h-10 rounded-full border-2 border-vanaj-ochre" />
+                  <img src={artisan.avatar} alt={artisan.name} className="w-10 h-10 rounded-full border-2 border-vanaj-ochre" />
                   <div>
-                    <div className="text-vanaj-cream font-medium">{workshop.artisan.name}</div>
-                    <div className="text-vanaj-ochre text-xs">{workshop.artisan.tribe} Tribe</div>
+                    <div className="text-vanaj-cream font-medium">{artisan.name}</div>
+                    <div className="text-vanaj-ochre text-xs">{artisan.tribe} Tribe</div>
                   </div>
                 </div>
                 <div className="flex justify-between items-center text-vanaj-cream/80 text-sm">
@@ -862,11 +795,11 @@ const Tourism = () => {
                   {/* Progress Bar */}
                   <div className="mb-6">
                     <div className="flex justify-between text-xs text-vanaj-cream/80 mb-2">
-                      <span>{workshop.seats.filled} of {workshop.seats.total} seats filled</span>
-                      <span className="text-vanaj-ochre font-medium">{Math.round((workshop.seats.filled/workshop.seats.total)*100)}%</span>
+                      <span>{filledSeats} of {totalSeats} seats filled</span>
+                      <span className="text-vanaj-ochre font-medium">{Math.round((filledSeats/totalSeats)*100)}%</span>
                     </div>
                     <div className="w-full bg-vanaj-cream/20 rounded-full h-1.5">
-                      <div className="bg-vanaj-ochre h-1.5 rounded-full transition-all duration-1000" style={{ width: `${(workshop.seats.filled/workshop.seats.total)*100}%` }}></div>
+                      <div className="bg-vanaj-ochre h-1.5 rounded-full transition-all duration-1000" style={{ width: `${(filledSeats/totalSeats)*100}%` }}></div>
                     </div>
                   </div>
 
@@ -874,7 +807,7 @@ const Tourism = () => {
                     <div>
                       <div className="text-vanaj-ochre text-xs font-bold uppercase tracking-wider mb-2">What you'll learn</div>
                       <ul className="space-y-2">
-                        {workshop.learn.map((point, idx) => (
+                        {learnPoints.map((point, idx) => (
                           <li key={idx} className="flex items-start text-vanaj-cream/80 text-sm">
                             <Check className="w-4 h-4 mr-2 text-vanaj-green shrink-0 mt-0.5" />
                             <span>{point}</span>
@@ -896,7 +829,18 @@ const Tourism = () => {
                   </div>
                 </div>
 
-                <button className="w-full py-4 mt-6 bg-vanaj-ochre text-vanaj-dark rounded-xl font-bold transition-all duration-300 hover:shadow-[0_0_20px_rgba(201,149,42,0.6)] hover:bg-[#d6a540] flex items-center justify-center relative overflow-hidden group/btn">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openBookingFor({
+                      bookingType: 'workshop',
+                      destinationId: String(workshop.id || ''),
+                      destinationName: workshop.name,
+                    });
+                  }}
+                  className="w-full py-4 mt-6 bg-vanaj-ochre text-vanaj-dark rounded-xl font-bold transition-all duration-300 hover:shadow-[0_0_20px_rgba(201,149,42,0.6)] hover:bg-[#d6a540] flex items-center justify-center relative overflow-hidden group/btn"
+                >
                   <span className="relative z-10 flex items-center">
                     Book a Seat <ChevronRight className="w-5 h-5 ml-1 group-hover/btn:translate-x-1 transition-transform" />
                   </span>
@@ -904,7 +848,57 @@ const Tourism = () => {
                 </button>
               </div>
             </div>
-          ))}
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Book a Tourism Section */}
+      <section id="book-tourism-section" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 scroll-mt-24">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+          <div className="lg:col-span-5 space-y-6">
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-vanaj-green/10 text-vanaj-green text-xs font-bold uppercase tracking-wider">
+              <MapPin className="w-3.5 h-3.5" />
+              Guided Visits &amp; Itineraries
+            </div>
+            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-heading text-vanaj-dark leading-tight">
+              Book Your <span className="text-vanaj-ochre">Jharkhand Journey</span>
+            </h2>
+            <p className="text-vanaj-dark/75 text-base sm:text-lg leading-relaxed">
+              Plan a waterfall trail, heritage walk, artisan workshop, or custom multi-day trip. Share your preferred dates and phone number — our team handles local coordination and calls you back promptly.
+            </p>
+
+            <div className="space-y-4 pt-2">
+              <div className="flex items-start gap-3.5 p-4 rounded-2xl bg-white border border-vanaj-dark/10">
+                <div className="w-8 h-8 rounded-full bg-vanaj-ochre/20 text-vanaj-dark font-bold text-sm flex items-center justify-center shrink-0">1</div>
+                <div>
+                  <h4 className="font-bold text-vanaj-dark text-sm">Pick Experience &amp; Dates</h4>
+                  <p className="text-xs text-vanaj-dark/65 mt-0.5">Choose any Jharkhand destination, tribal workshop, or custom itinerary.</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3.5 p-4 rounded-2xl bg-white border border-vanaj-dark/10">
+                <div className="w-8 h-8 rounded-full bg-vanaj-ochre/20 text-vanaj-dark font-bold text-sm flex items-center justify-center shrink-0">2</div>
+                <div>
+                  <h4 className="font-bold text-vanaj-dark text-sm">Share Your Number</h4>
+                  <p className="text-xs text-vanaj-dark/65 mt-0.5">Provide your phone/WhatsApp and pickup city — no upfront payment required.</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3.5 p-4 rounded-2xl bg-white border border-vanaj-dark/10">
+                <div className="w-8 h-8 rounded-full bg-vanaj-green/15 text-vanaj-green font-bold text-sm flex items-center justify-center shrink-0">3</div>
+                <div>
+                  <h4 className="font-bold text-vanaj-dark text-sm">We Will Contact You Soon</h4>
+                  <p className="text-xs text-vanaj-dark/65 mt-0.5">Our Vanaj admin team receives your request instantly and contacts you to confirm.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-7">
+            <BookTourismWorkflow
+              tourismPlaces={tourismData}
+              workshops={workshops}
+            />
+          </div>
         </div>
       </section>
 
@@ -977,6 +971,14 @@ const Tourism = () => {
           </div>
         </div>
       </section>
+
+      <BookTourismModal
+        isOpen={bookingModalOpen}
+        onClose={() => setBookingModalOpen(false)}
+        tourismPlaces={tourismData}
+        workshops={workshops}
+        initialSelection={bookingInitialSelection}
+      />
     </div>
   );
 };

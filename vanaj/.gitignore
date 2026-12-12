@@ -16,6 +16,8 @@ node_modules
 dist
 dist-ssr
 *.local
+.vanaj-catalog.json
+.vanaj-tourism-bookings.json
 
 # Scratch and test files
 scratch/

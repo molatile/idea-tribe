@@ -3,60 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Play, Share2, Check, Heart } from 'lucide-react';
 import { getItemLikes, toggleItemLike } from '../utils/storage';
+import { useCatalogSection } from '../services/catalogService';
 import FeedbackSection from '../components/shared/FeedbackSection';
-
-const DANCES = [
-  {
-    id: 'ho',
-    name: 'Ho Folk Dance',
-    tribe: 'Ho',
-    occasion: 'Mage and Phagu festivals',
-    region: 'West Singhbhum',
-    significance: 'Celebrates the creation of the world and agricultural cycles. Characterized by synchronized rhythmic movements, often performed in a circle or semi-circle. It emphasizes community bonding and connection to nature.',
-    videoSrc: '/videos/dance/ho-folk dance.mp4',
-    hasVideo: true,
-  },
-  {
-    id: 'oraon',
-    name: 'Oraon Folk Dance',
-    tribe: 'Oraon',
-    occasion: 'Karma and Sarhul festivals',
-    region: 'Ranchi, Gumla',
-    significance: 'Vibrant and energetic, honoring nature and the Karam tree. Involves complex footwork and joyous formations, typically accompanied by the rhythmic beats of the Mandar and Nagara.',
-    videoSrc: '/videos/dance/oraon-folk dance (2).mp4',
-    hasVideo: true,
-  },
-  {
-    id: 'santhali',
-    name: 'Santhali Dance',
-    tribe: 'Santhal',
-    occasion: 'Sohrai, Baha festivals',
-    region: 'Santhal Pargana',
-    significance: 'A vibrant and synchronized group dance, often performed with a large number of participants. Women dance in long lines holding hands, while men play traditional instruments like the Tirio (flute) and Tumdak (drum).',
-    videoSrc: '/videos/dance/santhali-folk dance.mp4',
-    hasVideo: true,
-  },
-  {
-    id: 'asur',
-    name: 'Asur Folk Dance',
-    tribe: 'Asur',
-    occasion: 'Tribal festivals',
-    region: 'Jharkhand',
-    significance: 'Asur tribe folk dance, performed during tribal festivals',
-    videoSrc: '/videos/dance/asur-folk dance (3).mp4',
-    hasVideo: true,
-  },
-  {
-    id: 'kharia',
-    name: 'Kharia Folk Dance',
-    tribe: 'Kharia',
-    occasion: 'Harvest festivals',
-    region: 'Jharkhand',
-    significance: 'Kharia tribe folk dance, performed during harvest festivals',
-    videoSrc: '/videos/dance/khariya-folk dance.mp4',
-    hasVideo: true,
-  }
-];
 
 const CinematicPlayer = ({ dance }) => {
   const videoRef = useRef(null);
@@ -433,6 +381,11 @@ const Modal = ({ dance, onClose, allDances, onSelectRelated, isLiked, likesCount
 
 export default function Dance() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { items: DANCES } = useCatalogSection('dance');
+  const dancesRef = useRef(DANCES);
+  useEffect(() => {
+    dancesRef.current = DANCES;
+  }, [DANCES]);
   const [selectedDance, setSelectedDance] = useState(null);
   const [danceLikes, setDanceLikes] = useState(() => getItemLikes('dance'));
 
@@ -444,14 +397,17 @@ export default function Dance() {
         const pending = JSON.parse(rawPending);
         if (pending && (pending.type === 'PLAY_DANCE' || pending.dance)) {
           const targetDance = pending.dance || 'ho';
-          const match = DANCES.find(d => d.id === targetDance || d.tribe.toLowerCase().includes(targetDance.toLowerCase()));
+          const list = dancesRef.current;
+          const match = list.find(d => d.id === targetDance || d.tribe.toLowerCase().includes(targetDance.toLowerCase()));
           if (match) setSelectedDance(match);
           sessionStorage.removeItem('vanaj_pending_action');
         } else if (pending && pending.type === 'NEXT_DANCE') {
+          const list = dancesRef.current;
           setSelectedDance(prev => {
-            if (!prev) return DANCES[0];
-            const idx = DANCES.findIndex(d => d.id === prev.id);
-            return DANCES[(idx + 1) % DANCES.length];
+            if (!list.length) return null;
+            if (!prev) return list[0];
+            const idx = list.findIndex(d => d.id === prev.id);
+            return list[(idx + 1) % list.length];
           });
           sessionStorage.removeItem('vanaj_pending_action');
         } else if (pending && pending.type === 'CLOSE_VIDEO') {
@@ -478,24 +434,26 @@ export default function Dance() {
         setSelectedDance(match);
       }
     }
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams, DANCES]);
 
   // Live voice assistant listener when Dance page is mounted
   useEffect(() => {
     const handleVoiceDanceAction = (e) => {
       const detail = e.detail || {};
+      const list = dancesRef.current;
       if (detail.action === 'PLAY') {
         const targetDance = detail.dance || 'ho';
-        const match = DANCES.find(d => d.id === targetDance || d.tribe.toLowerCase().includes(targetDance.toLowerCase()));
+        const match = list.find(d => d.id === targetDance || d.tribe.toLowerCase().includes(targetDance.toLowerCase()));
         if (match) setSelectedDance(match);
       } else if (detail.action === 'CLOSE') {
         setSelectedDance(null);
         setSearchParams({}, { replace: true });
       } else if (detail.action === 'NEXT') {
         setSelectedDance(prev => {
-          if (!prev) return DANCES[0];
-          const idx = DANCES.findIndex(d => d.id === prev.id);
-          return DANCES[(idx + 1) % DANCES.length];
+          if (!list.length) return null;
+          if (!prev) return list[0];
+          const idx = list.findIndex(d => d.id === prev.id);
+          return list[(idx + 1) % list.length];
         });
       }
     };
