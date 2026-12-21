@@ -233,7 +233,7 @@ export const BookTourismWorkflow = ({
         <p className="text-xs text-vanaj-dark/55">
           Your request is live in the Vanaj Admin Console.
           {submittedResult.emailResult?.simulated
-            ? ' Automated email alerts are in initial setup mode until EmailJS tourism templates are connected.'
+            ? ' Automated email alerts are in preview mode until Brevo credentials are configured.'
             : ''}
         </p>
 

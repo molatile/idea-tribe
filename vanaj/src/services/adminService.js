@@ -79,7 +79,7 @@ export async function fetchAdminOrderById(orderId) {
 
 /**
  * Marks an active order as completed in Supabase WITHOUT setting completion_email_sent_at.
- * completion_email_sent_at must only be recorded after browser EmailJS delivery succeeds.
+ * completion_email_sent_at must only be recorded after Brevo email delivery succeeds.
  */
 export async function markOrderCompleted(orderId) {
   if (!isSupabaseConfigured || !supabase) {
@@ -110,7 +110,7 @@ export async function markOrderCompleted(orderId) {
 }
 
 /**
- * Records completion_email_sent_at in Supabase after EmailJS confirms delivery.
+ * Records completion_email_sent_at in Supabase after Brevo confirms delivery.
  * Guarded by `.is('completion_email_sent_at', null)` so it never overwrites an existing timestamp.
  */
 export async function saveCompletionEmailSentAt(orderId, sentAtIso = new Date().toISOString()) {

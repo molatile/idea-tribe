@@ -318,7 +318,7 @@ const Admin = () => {
         }
 
         try {
-          await sendOrderCompletionEmail(completedOrder);
+          await sendOrderCompletionEmail(completedOrder, session?.access_token);
         } catch (emailErr) {
           setBanner({
             type: 'error',
@@ -356,7 +356,7 @@ const Admin = () => {
         }
 
         try {
-          await sendOrderCompletionEmail(latestOrder);
+          await sendOrderCompletionEmail(latestOrder, session?.access_token);
         } catch (emailErr) {
           setBanner({
             type: 'error',

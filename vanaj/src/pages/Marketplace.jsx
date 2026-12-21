@@ -716,7 +716,7 @@ const Marketplace = () => {
                 />
             )}
 
-            {/* EmailJS Automatic Receipt Checkout Modal */}
+            {/* Brevo Automatic Receipt Checkout Modal */}
             <CheckoutModal
                 isOpen={isCheckoutOpen}
                 onClose={() => setIsCheckoutOpen(false)}

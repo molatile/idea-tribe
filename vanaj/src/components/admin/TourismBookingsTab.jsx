@@ -357,10 +357,10 @@ const TourismBookingsTab = ({
                         <div>Created: {formatTimestamp(booking.created_at)}</div>
                         <div>Updated: {formatTimestamp(booking.updated_at)}</div>
                         <div>
-                          EmailJS Status:{' '}
+                          Email Status (Brevo):{' '}
                           <span className="text-vanaj-ochre">
                             {booking.email_status === 'not_configured'
-                              ? 'Initial setup (EmailJS not connected yet)'
+                              ? 'Not configured yet (Brevo keys pending)'
                               : booking.email_status}
                           </span>
                         </div>

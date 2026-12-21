@@ -5,6 +5,7 @@ import voiceNavigateHandler from './api/voice-navigate.js';
 import ttsHandler from './api/tts.js';
 import elevenlabsSessionHandler from './api/elevenlabs-session.js';
 import automatedMessageHandler from './api/automated-message.js';
+import sendEmailHandler from './api/send-email.js';
 import adminUsersHandler from './api/admin-users.js';
 import orderStatusEmailHandler from './api/order-status-email.js';
 import createOrderHandler from './api/create-order.js';
@@ -89,6 +90,7 @@ function localDevApiPlugin(envVars) {
       server.middlewares.use('/api/tts', createApiMiddleware(ttsHandler, envVars));
       server.middlewares.use('/api/elevenlabs-session', createApiMiddleware(elevenlabsSessionHandler, envVars));
       server.middlewares.use('/api/automated-message', createApiMiddleware(automatedMessageHandler, envVars));
+      server.middlewares.use('/api/send-email', createApiMiddleware(sendEmailHandler, envVars));
       server.middlewares.use('/api/admin-users', createApiMiddleware(adminUsersHandler, envVars));
       server.middlewares.use('/api/order-status-email', createApiMiddleware(orderStatusEmailHandler, envVars));
       server.middlewares.use('/api/create-order', createApiMiddleware(createOrderHandler, envVars));
@@ -103,6 +105,7 @@ function localDevApiPlugin(envVars) {
       server.middlewares.use('/api/tts', createApiMiddleware(ttsHandler, envVars));
       server.middlewares.use('/api/elevenlabs-session', createApiMiddleware(elevenlabsSessionHandler, envVars));
       server.middlewares.use('/api/automated-message', createApiMiddleware(automatedMessageHandler, envVars));
+      server.middlewares.use('/api/send-email', createApiMiddleware(sendEmailHandler, envVars));
       server.middlewares.use('/api/admin-users', createApiMiddleware(adminUsersHandler, envVars));
       server.middlewares.use('/api/order-status-email', createApiMiddleware(orderStatusEmailHandler, envVars));
       server.middlewares.use('/api/create-order', createApiMiddleware(createOrderHandler, envVars));
@@ -140,6 +143,10 @@ export default defineConfig(({ mode }) => {
     TWILIO_ACCOUNT_SID: env.TWILIO_ACCOUNT_SID || process.env.TWILIO_ACCOUNT_SID,
     TWILIO_AUTH_TOKEN: env.TWILIO_AUTH_TOKEN || process.env.TWILIO_AUTH_TOKEN,
     TWILIO_PHONE_NUMBER: env.TWILIO_PHONE_NUMBER || process.env.TWILIO_PHONE_NUMBER,
+    BREVO_API_KEY: env.BREVO_API_KEY || process.env.BREVO_API_KEY,
+    BREVO_SENDER_EMAIL: env.BREVO_SENDER_EMAIL || process.env.BREVO_SENDER_EMAIL,
+    BREVO_SENDER_NAME: env.BREVO_SENDER_NAME || process.env.BREVO_SENDER_NAME,
+    BREVO_RECEIPT_EMAIL: env.BREVO_RECEIPT_EMAIL || process.env.BREVO_RECEIPT_EMAIL,
     SUPABASE_URL: process.env.SUPABASE_URL || env.SUPABASE_URL || env.VITE_SUPABASE_URL || process.env.VITE_SUPABASE_URL,
     VITE_SUPABASE_URL: process.env.VITE_SUPABASE_URL || env.VITE_SUPABASE_URL,
     VITE_SUPABASE_ANON_KEY: process.env.VITE_SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY,

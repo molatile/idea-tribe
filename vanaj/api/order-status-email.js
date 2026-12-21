@@ -42,7 +42,7 @@ export default async function handler(req, res) {
 
   if (action === 'complete') {
     return res.status(410).json({
-      error: 'Server-side completion emails are disabled. Completion emails are sent from the browser via EmailJS.',
+      error: 'Completion emails are sent via /api/send-email (Brevo) with type "order_completion".',
     });
   }
 

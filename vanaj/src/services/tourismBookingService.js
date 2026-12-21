@@ -1,11 +1,12 @@
-import { isTourismEmailJsConfigured, sendTourismBookingEmails } from './emailService.js';
+import { fetchEmailServiceStatus, sendTourismBookingEmails } from './emailService.js';
 
 /**
  * Submits a tourism / workshop booking request to the backend (/api/tourism-bookings)
- * so the Admin Console receives it immediately, and runs the EmailJS initial-setup hook.
+ * so the Admin Console receives it immediately, and sends email notifications via Brevo.
  */
 export async function submitTourismBooking(bookingInput) {
-  const emailConfigured = isTourismEmailJsConfigured();
+  const emailStatusInfo = await fetchEmailServiceStatus();
+  const emailConfigured = emailStatusInfo.configured;
   const payload = {
     bookingType: bookingInput.bookingType || 'destination',
     destinationId: bookingInput.destinationId || '',

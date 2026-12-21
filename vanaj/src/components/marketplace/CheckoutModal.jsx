@@ -14,7 +14,7 @@ import {
   Sparkles,
   Info
 } from 'lucide-react';
-import { sendOrderReceipt, isEmailJsConfigured, formatItemsSummary } from '../../services/emailService';
+import { sendOrderReceipt, fetchEmailServiceStatus, formatItemsSummary } from '../../services/emailService';
 import { createOrderInSupabase } from '../../services/orderService';
 import { sendAutomatedMessage, buildOrderConfirmationMessage } from '../../services/automatedMessageService';
 
@@ -47,6 +47,18 @@ const CheckoutModal = ({ isOpen, onClose, items = [], onOrderSuccess }) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [completedOrder, setCompletedOrder] = useState(null);
+  const [isEmailConfigured, setIsEmailConfigured] = useState(null);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    let active = true;
+    fetchEmailServiceStatus().then((status) => {
+      if (active) setIsEmailConfigured(status.configured);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
 
   // Sync voice-prefilled customer details and voice-completed orders
   useEffect(() => {
@@ -103,7 +115,6 @@ const CheckoutModal = ({ isOpen, onClose, items = [], onOrderSuccess }) => {
   );
 
   const totalItemsCount = items.reduce((sum, item) => sum + (item.quantity || 1), 0);
-  const isConfigured = isEmailJsConfigured();
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -228,7 +239,7 @@ const CheckoutModal = ({ isOpen, onClose, items = [], onOrderSuccess }) => {
               </h2>
               <p className="text-xs text-stone-300 flex items-center gap-1.5 mt-0.5">
                 <ShieldCheck size={13} className="text-emerald-400" />
-                Direct tribal artisan support with automatic EmailJS receipt
+                Direct tribal artisan support with automatic Brevo email receipt
               </p>
             </div>
           </div>
@@ -285,7 +296,7 @@ const CheckoutModal = ({ isOpen, onClose, items = [], onOrderSuccess }) => {
                   <div className="mt-4 pt-3 border-t border-stone-100 flex items-start gap-2 text-xs text-amber-700 bg-amber-50/70 p-3 rounded-xl">
                     <Info size={16} className="flex-shrink-0 mt-0.5 text-amber-600" />
                     <div>
-                      <strong className="font-semibold">Simulated Email Delivery:</strong> EmailJS credentials are not yet set in <code className="bg-amber-100 px-1 py-0.5 rounded">.env</code>. Once you add your Service ID, Template ID, and Public Key, real emails will be delivered instantly to this inbox.
+                      <strong className="font-semibold">Simulated Email Delivery:</strong> Brevo credentials are not yet set in <code className="bg-amber-100 px-1 py-0.5 rounded">.env</code>. Once you add your <code className="bg-amber-100 px-1 py-0.5 rounded">BREVO_API_KEY</code> and verified sender email, real emails will be delivered instantly to this inbox.
                     </div>
                   </div>
                 )}
@@ -554,9 +565,9 @@ const CheckoutModal = ({ isOpen, onClose, items = [], onOrderSuccess }) => {
 
                 {/* Status Indicator */}
                 <div className="flex items-center gap-2 text-[11px] text-stone-500 px-1">
-                  <span className={`w-2 h-2 rounded-full ${isConfigured ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                  <span className={`w-2 h-2 rounded-full ${isEmailConfigured ? 'bg-emerald-500' : isEmailConfigured === null ? 'bg-stone-300' : 'bg-amber-500'}`} />
                   <span>
-                    EmailJS Status: {isConfigured ? 'Connected & Ready' : 'Development/Simulated (Keys pending in .env)'}
+                    Email Status (Brevo): {isEmailConfigured ? 'Connected & Ready' : isEmailConfigured === null ? 'Checking...' : 'Development/Simulated (Keys pending in .env)'}
                   </span>
                 </div>
 
@@ -569,7 +580,7 @@ const CheckoutModal = ({ isOpen, onClose, items = [], onOrderSuccess }) => {
                   {isSubmitting ? (
                     <>
                       <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      <span>Dispatching Receipt via EmailJS...</span>
+                      <span>Dispatching Receipt via Brevo...</span>
                     </>
                   ) : (
                     <>
