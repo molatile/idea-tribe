@@ -1,5 +1,5 @@
 // Brevo Email Client Service
-// Calls /api/send-email so BREVO_API_KEY remains strictly on the server.
+// Calls /api/order-status-email so BREVO_API_KEY remains strictly on the server.
 
 const getNormalizedItemDisplay = (item) => {
   const qty = Math.max(1, Number(item?.quantity) || 1);
@@ -41,7 +41,7 @@ export const formatItemsSummary = (items) => {
  */
 export const fetchEmailServiceStatus = async () => {
   try {
-    const response = await fetch('/api/send-email', {
+    const response = await fetch('/api/order-status-email', {
       method: 'GET',
       cache: 'no-store',
     });
@@ -59,7 +59,7 @@ export const fetchEmailServiceStatus = async () => {
 };
 
 /**
- * Sends automated order receipt emails via /api/send-email (Brevo):
+ * Sends automated order receipt emails via /api/order-status-email (Brevo):
  * 1. An Order Alert receipt to the configured store owner email.
  * 2. A Purchase Confirmation receipt to the Buyer.
  *
@@ -69,7 +69,7 @@ export const fetchEmailServiceStatus = async () => {
  * @returns {Promise<Object>}
  */
 export const sendOrderReceipt = async ({ order, customer }) => {
-  const response = await fetch('/api/send-email', {
+  const response = await fetch('/api/order-status-email', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -88,7 +88,7 @@ export const sendOrderReceipt = async ({ order, customer }) => {
 };
 
 /**
- * Sends an order completion email to the customer via /api/send-email (Brevo).
+ * Sends an order completion email to the customer via /api/order-status-email (Brevo).
  * Requires an authenticated admin Bearer token.
  *
  * @param {Object} order - Supabase order row
@@ -105,7 +105,7 @@ export const sendOrderCompletionEmail = async (order, accessToken) => {
     throw new Error('Admin session token is missing. Please sign in again.');
   }
 
-  const response = await fetch('/api/send-email', {
+  const response = await fetch('/api/order-status-email', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -130,10 +130,10 @@ export const sendOrderCompletionEmail = async (order, accessToken) => {
 };
 
 /**
- * Sends Tourism Booking notifications via /api/send-email (Brevo).
+ * Sends Tourism Booking notifications via /api/order-status-email (Brevo).
  */
 export const sendTourismBookingEmails = async (booking) => {
-  const response = await fetch('/api/send-email', {
+  const response = await fetch('/api/order-status-email', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

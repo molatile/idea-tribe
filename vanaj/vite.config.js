@@ -5,7 +5,6 @@ import voiceNavigateHandler from './api/voice-navigate.js';
 import ttsHandler from './api/tts.js';
 import elevenlabsSessionHandler from './api/elevenlabs-session.js';
 import automatedMessageHandler from './api/automated-message.js';
-import sendEmailHandler from './api/send-email.js';
 import adminUsersHandler from './api/admin-users.js';
 import orderStatusEmailHandler from './api/order-status-email.js';
 import createOrderHandler from './api/create-order.js';
@@ -90,7 +89,6 @@ function localDevApiPlugin(envVars) {
       server.middlewares.use('/api/tts', createApiMiddleware(ttsHandler, envVars));
       server.middlewares.use('/api/elevenlabs-session', createApiMiddleware(elevenlabsSessionHandler, envVars));
       server.middlewares.use('/api/automated-message', createApiMiddleware(automatedMessageHandler, envVars));
-      server.middlewares.use('/api/send-email', createApiMiddleware(sendEmailHandler, envVars));
       server.middlewares.use('/api/admin-users', createApiMiddleware(adminUsersHandler, envVars));
       server.middlewares.use('/api/order-status-email', createApiMiddleware(orderStatusEmailHandler, envVars));
       server.middlewares.use('/api/create-order', createApiMiddleware(createOrderHandler, envVars));
@@ -105,7 +103,6 @@ function localDevApiPlugin(envVars) {
       server.middlewares.use('/api/tts', createApiMiddleware(ttsHandler, envVars));
       server.middlewares.use('/api/elevenlabs-session', createApiMiddleware(elevenlabsSessionHandler, envVars));
       server.middlewares.use('/api/automated-message', createApiMiddleware(automatedMessageHandler, envVars));
-      server.middlewares.use('/api/send-email', createApiMiddleware(sendEmailHandler, envVars));
       server.middlewares.use('/api/admin-users', createApiMiddleware(adminUsersHandler, envVars));
       server.middlewares.use('/api/order-status-email', createApiMiddleware(orderStatusEmailHandler, envVars));
       server.middlewares.use('/api/create-order', createApiMiddleware(createOrderHandler, envVars));
