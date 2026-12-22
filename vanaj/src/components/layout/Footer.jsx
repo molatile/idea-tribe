@@ -31,13 +31,12 @@ const Footer = () => {
             </li>
           ))}
           <li>
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent('vanaj:open-support-call'))}
+            <a
+              href="tel:+919429491740"
               className="text-vanaj-ochre/90 hover:text-vanaj-ochre transition-colors text-sm uppercase tracking-widest cursor-pointer"
             >
               Call Support
-            </button>
+            </a>
           </li>
         </ul>
         

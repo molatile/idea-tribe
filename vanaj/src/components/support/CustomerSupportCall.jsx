@@ -56,6 +56,10 @@ const SUPPORT_TOPICS = [
 ];
 
 const AGENT_ID_STORAGE_KEY = 'vanaj_elevenlabs_agent_id';
+const SUPPORT_PHONE_TEL = 'tel:+919429491740';
+const SUPPORT_PHONE_DISPLAY = '+91 94294 91740';
+const SUPPORT_WHATSAPP_NUMBER = '919341931941';
+const SUPPORT_WHATSAPP_DISPLAY = '+91 9341931941';
 
 function formatCallDuration(seconds) {
   const mins = Math.floor(seconds / 60);
@@ -107,6 +111,7 @@ function SupportCallInner() {
   const [isSendingAutoMsg, setIsSendingAutoMsg] = useState(false);
   const [autoMsgNotice, setAutoMsgNotice] = useState('');
   const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [copiedPhone, setCopiedPhone] = useState(false);
 
   const transcriptEndRef = useRef(null);
   const callSecondsRef = useRef(0);
@@ -446,7 +451,7 @@ function SupportCallInner() {
           totalAmount: cart.total ? `₹${cart.total.toLocaleString('en-IN')}` : '₹1,199'
         });
       } else if (autoTemplate === 'workshop_followup') {
-        bodyText = `Johar ${name}! Thank you for your interest in Vanaj Jharkhand artisan workshops. Reply here or call +91 9341931941 to confirm your slot.`;
+        bodyText = `Johar ${name}! Thank you for your interest in Vanaj Jharkhand artisan workshops. Reply here or call ${SUPPORT_PHONE_DISPLAY} to confirm your slot.`;
       } else {
         bodyText = buildOrderConfirmationMessage({
           orderId: 'VNJ-DEMO-1042',
@@ -500,6 +505,14 @@ function SupportCallInner() {
       await navigator.clipboard.writeText(fullGuide);
       setCopiedPrompt(true);
       setTimeout(() => setCopiedPrompt(false), 2000);
+    } catch {}
+  };
+
+  const handleCopyPhone = async () => {
+    try {
+      await navigator.clipboard.writeText(SUPPORT_PHONE_DISPLAY);
+      setCopiedPhone(true);
+      setTimeout(() => setCopiedPhone(false), 2000);
     } catch {}
   };
 
@@ -938,7 +951,7 @@ function SupportCallInner() {
                       <span>24/7 Voice Support Desk</span>
                     </div>
                     <p className="text-xs text-neutral-300 leading-relaxed">
-                      Start a live voice call with our AI customer care specialist for instant help with:
+                      Call our phone support line directly in Hindi or English, or start a live text chat for instant help with:
                     </p>
                     <ul className="space-y-1.5 text-xs text-neutral-300">
                       {SUPPORT_TOPICS.map((topic) => (
@@ -982,15 +995,14 @@ function SupportCallInner() {
                   )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <button
+                    <a
                       id="support-start-call"
-                      type="button"
-                      onClick={() => handleStartCall(undefined, 'voice')}
+                      href={SUPPORT_PHONE_TEL}
                       className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#C9952A] hover:bg-[#d8a43b] text-black font-semibold text-sm shadow-lg shadow-[#C9952A]/20 transition-all active:scale-[0.99] cursor-pointer"
                     >
                       <Phone size={16} />
-                      <span>{lastCallDuration > 0 ? 'Voice Call Again' : 'Start Voice Call'}</span>
-                    </button>
+                      <span>Call Support</span>
+                    </a>
 
                     <button
                       id="support-start-chat"
@@ -1003,14 +1015,38 @@ function SupportCallInner() {
                     </button>
                   </div>
 
-                  <div className="flex items-center justify-between text-[11px] text-neutral-400 px-1 pt-0.5">
-                    <span>Direct helpline / WhatsApp:</span>
-                    <a
-                      href="tel:+919341931941"
-                      className="text-[#C9952A] hover:underline font-medium"
-                    >
-                      +91 9341931941
-                    </a>
+                  <div className="space-y-1.5 text-[11px] text-neutral-400 px-1 pt-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span>Phone helpline (Hindi & English):</span>
+                      <div className="flex items-center gap-1.5">
+                        <a
+                          href={SUPPORT_PHONE_TEL}
+                          className="text-[#C9952A] hover:underline font-medium"
+                        >
+                          {SUPPORT_PHONE_DISPLAY}
+                        </a>
+                        <button
+                          type="button"
+                          onClick={handleCopyPhone}
+                          className="p-1 rounded hover:bg-white/10 text-neutral-400 hover:text-white transition-colors cursor-pointer"
+                          aria-label="Copy support phone number"
+                          title="Copy number"
+                        >
+                          {copiedPhone ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span>WhatsApp:</span>
+                      <a
+                        href={`https://wa.me/${SUPPORT_WHATSAPP_NUMBER}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-emerald-400 hover:underline font-medium"
+                      >
+                        {SUPPORT_WHATSAPP_DISPLAY}
+                      </a>
+                    </div>
                   </div>
                 </div>
               )}

@@ -37,7 +37,7 @@ export function buildOrderConfirmationMessage({ orderId, customerName, itemsSumm
   const name = (customerName || 'Valued Customer').trim();
   const total = totalAmount ? ` (Total: ${String(totalAmount).startsWith('₹') ? totalAmount : `₹${Number(totalAmount).toLocaleString('en-IN')}`})` : '';
   const itemsText = itemsSummary ? ` Items: ${itemsSummary}.` : '';
-  return `Johar ${name}! Your Vanaj artisan order ${orderId || ''} is confirmed${total}.${itemsText} Our team will share tracking updates shortly. Helpline: +91 9341931941.`.replace(/\s+/g, ' ').trim();
+  return `Johar ${name}! Your Vanaj artisan order ${orderId || ''} is confirmed${total}.${itemsText} Our team will share tracking updates shortly. Helpline: +91 94294 91740.`.replace(/\s+/g, ' ').trim();
 }
 
 export function buildCartReminderMessage({ customerName, itemsSummary, totalAmount }) {
