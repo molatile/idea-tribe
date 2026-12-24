@@ -12,7 +12,8 @@ import {
   Printer, 
   ShieldCheck, 
   Sparkles,
-  Info
+  Info,
+  MessageSquare
 } from 'lucide-react';
 import { sendOrderReceipt, fetchEmailServiceStatus, formatItemsSummary } from '../../services/emailService';
 import { createOrderInSupabase } from '../../services/orderService';
@@ -161,7 +162,7 @@ const CheckoutModal = ({ isOpen, onClose, items = [], onOrderSuccess }) => {
     };
 
     try {
-      await createOrderInSupabase({
+      const orderResult = await createOrderInSupabase({
         order: orderPayload,
         customer: customerPayload,
       });
@@ -178,6 +179,8 @@ const CheckoutModal = ({ isOpen, onClose, items = [], onOrderSuccess }) => {
         total: totalAmount,
         customer: customerPayload,
         isSimulated: result.simulated,
+        confirmationCall: orderResult?.confirmationCall || null,
+        autoMessage: null,
       });
 
       const itemsSummaryText = formatItemsSummary(items);
@@ -195,7 +198,13 @@ const CheckoutModal = ({ isOpen, onClose, items = [], onOrderSuccess }) => {
           totalAmount
         }),
         triggerType: 'order_confirmation'
-      }).catch(() => {});
+      })
+        .then((entry) => {
+          setCompletedOrder((prev) =>
+            prev && prev.orderId === orderId ? { ...prev, autoMessage: entry } : prev
+          );
+        })
+        .catch(() => {});
 
       if (onOrderSuccess) {
         onOrderSuccess();
@@ -297,6 +306,63 @@ const CheckoutModal = ({ isOpen, onClose, items = [], onOrderSuccess }) => {
                     <Info size={16} className="flex-shrink-0 mt-0.5 text-amber-600" />
                     <div>
                       <strong className="font-semibold">Simulated Email Delivery:</strong> Brevo credentials are not yet set in <code className="bg-amber-100 px-1 py-0.5 rounded">.env</code>. Once you add your <code className="bg-amber-100 px-1 py-0.5 rounded">BREVO_API_KEY</code> and verified sender email, real emails will be delivered instantly to this inbox.
+                    </div>
+                  </div>
+                )}
+
+                {completedOrder.confirmationCall && (
+                  <div className={`mt-4 pt-3 border-t border-stone-100 flex items-start gap-2 text-xs p-3 rounded-xl ${
+                    completedOrder.confirmationCall.ok && !completedOrder.confirmationCall.simulated
+                      ? 'text-emerald-700 bg-emerald-50/80'
+                      : 'text-amber-700 bg-amber-50/70'
+                  }`}>
+                    <Phone size={16} className={`flex-shrink-0 mt-0.5 ${
+                      completedOrder.confirmationCall.ok && !completedOrder.confirmationCall.simulated
+                        ? 'text-emerald-600'
+                        : 'text-amber-600'
+                    }`} />
+                    <div>
+                      {completedOrder.confirmationCall.ok && !completedOrder.confirmationCall.simulated ? (
+                        <>
+                          <strong className="font-semibold">Confirmation Call Placed:</strong> You will shortly receive an automated call at <span className="font-medium">{completedOrder.confirmationCall.recipient || completedOrder.customer.phone}</span> confirming your order.
+                        </>
+                      ) : (
+                        <>
+                          <strong className="font-semibold">Confirmation Call Preview:</strong>{' '}
+                          {completedOrder.confirmationCall.notice || 'Configure EDESY_API_KEY (and optionally EDESY_VOICE_AGENT_ID) on the server to place live Edesy order confirmation calls.'}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {completedOrder.autoMessage && completedOrder.autoMessage.channel === 'whatsapp' && (
+                  <div className={`mt-4 pt-3 border-t border-stone-100 flex items-start gap-2 text-xs p-3 rounded-xl ${
+                    completedOrder.autoMessage.ok && !completedOrder.autoMessage.simulated
+                      ? 'text-emerald-700 bg-emerald-50/80'
+                      : 'text-amber-700 bg-amber-50/70'
+                  }`}>
+                    <MessageSquare size={16} className={`flex-shrink-0 mt-0.5 ${
+                      completedOrder.autoMessage.ok && !completedOrder.autoMessage.simulated
+                        ? 'text-emerald-600'
+                        : 'text-amber-600'
+                    }`} />
+                    <div>
+                      {completedOrder.autoMessage.halted ? (
+                        <>
+                          <strong className="font-semibold">WhatsApp Automated Message Paused:</strong>{' '}
+                          {completedOrder.autoMessage.notice || 'Automated WhatsApp messages are currently halted for this phone number.'}
+                        </>
+                      ) : completedOrder.autoMessage.ok && !completedOrder.autoMessage.simulated ? (
+                        <>
+                          <strong className="font-semibold">WhatsApp Confirmation Sent:</strong> Sent to <span className="font-medium">{completedOrder.autoMessage.recipient}</span> from our support number.
+                        </>
+                      ) : (
+                        <>
+                          <strong className="font-semibold">WhatsApp Confirmation Preview:</strong>{' '}
+                          {completedOrder.autoMessage.notice || 'Connect your Edesy number to WhatsApp Business in wa-connect.edesy.in and set EDESY_API_KEY & EDESY_WHATSAPP_PHONE_NUMBER_ID to send real order messages.'}
+                        </>
+                      )}
                     </div>
                   </div>
                 )}

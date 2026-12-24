@@ -12,6 +12,7 @@ import {
   Radio,
   LayoutGrid,
   Compass,
+  Headphones,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../services/supabaseClient';
 import {
@@ -23,6 +24,11 @@ import {
   fetchAdminTourismBookings,
   updateAdminTourismBooking,
   deleteAdminTourismBooking,
+  fetchAdminSupportIssues,
+  updateAdminSupportIssue,
+  createAdminSupportIssue,
+  deleteAdminSupportIssue,
+  sendOrderDetailsOnWhatsApp,
   markOrderCompleted,
   saveCompletionEmailSentAt,
   cancelAdminOrder,
@@ -39,6 +45,7 @@ import CommentsTab from '../components/admin/CommentsTab';
 import AdminsTab from '../components/admin/AdminsTab';
 import CatalogTab from '../components/admin/CatalogTab';
 import TourismBookingsTab from '../components/admin/TourismBookingsTab';
+import SupportIssuesTab from '../components/admin/SupportIssuesTab';
 import {
   loadCatalogRows,
   getAllLiveCatalogSections,
@@ -50,6 +57,7 @@ import {
 
 const TABS = [
   { id: 'orders', label: 'Orders', icon: Package },
+  { id: 'support_issues', label: 'Support Issues', icon: Headphones },
   { id: 'tourism_bookings', label: 'Tourism Bookings', icon: Compass },
   { id: 'catalog', label: 'Site Content', icon: LayoutGrid },
   { id: 'comments', label: 'Comments', icon: MessageSquare },
@@ -72,6 +80,9 @@ const Admin = () => {
   const [tourismBookings, setTourismBookings] = useState([]);
   const [tourismTableMissing, setTourismTableMissing] = useState(false);
   const [busyBookingIds, setBusyBookingIds] = useState({});
+  const [supportIssues, setSupportIssues] = useState([]);
+  const [supportTableMissing, setSupportTableMissing] = useState(false);
+  const [busyIssueIds, setBusyIssueIds] = useState({});
   const [comments, setComments] = useState([]);
   const [admins, setAdmins] = useState([]);
   const [sectionsData, setSectionsData] = useState(() => getAllLiveCatalogSections());
@@ -162,11 +173,12 @@ const Admin = () => {
 
     setDataLoading(true);
     try {
-      const [ordersData, commentsData, adminsResult, bookingsResult] = await Promise.all([
+      const [ordersData, commentsData, adminsResult, bookingsResult, issuesResult] = await Promise.all([
         fetchAdminOrders(),
         fetchAdminComments(),
         fetchAdminUsers(token),
         fetchAdminTourismBookings(token).catch(() => ({ bookings: [], tableMissing: true })),
+        fetchAdminSupportIssues(token).catch(() => ({ issues: [], tableMissing: true })),
         loadCatalogRows({ force: true }),
       ]);
       setOrders(ordersData);
@@ -175,6 +187,8 @@ const Admin = () => {
       setMissingServiceRoleKey(Boolean(adminsResult.missingServiceRoleKey));
       setTourismBookings(bookingsResult.bookings || []);
       setTourismTableMissing(Boolean(bookingsResult.tableMissing));
+      setSupportIssues(issuesResult.issues || []);
+      setSupportTableMissing(Boolean(issuesResult.tableMissing));
       setSectionsData(getAllLiveCatalogSections());
       setCatalogTableMissing(getCatalogMeta().tableMissing);
     } catch (err) {
@@ -232,6 +246,20 @@ const Admin = () => {
           setTourismBookings((prev) => prev.filter((b) => b.id !== payload.old.id));
         }
       },
+      onSupportIssueChange: (payload) => {
+        if (payload.eventType === 'INSERT' && payload.new) {
+          setSupportIssues((prev) => {
+            if (prev.some((i) => i.id === payload.new.id)) return prev;
+            return [payload.new, ...prev];
+          });
+        } else if (payload.eventType === 'UPDATE' && payload.new) {
+          setSupportIssues((prev) =>
+            prev.map((i) => (i.id === payload.new.id ? payload.new : i))
+          );
+        } else if (payload.eventType === 'DELETE' && payload.old) {
+          setSupportIssues((prev) => prev.filter((i) => i.id !== payload.old.id));
+        }
+      },
     });
 
     const unsubscribeCatalog = subscribeToCatalogRealtime(() => {
@@ -274,6 +302,7 @@ const Admin = () => {
     setAdminProfile(null);
     setOrders([]);
     setTourismBookings([]);
+    setSupportIssues([]);
     setComments([]);
     setAdmins([]);
     setAuthError('');
@@ -527,6 +556,120 @@ const Admin = () => {
     }
   };
 
+  const handleUpdateSupportIssue = async (issueId, patch) => {
+    setBusyIssueIds((prev) => ({ ...prev, [issueId]: true }));
+    try {
+      const result = await updateAdminSupportIssue({
+        id: issueId,
+        status: patch.status,
+        whatsappHalted: patch.whatsappHalted,
+        haltWhatsapp: patch.haltWhatsapp,
+        adminNotes: patch.adminNotes,
+        category: patch.category,
+        accessToken: session?.access_token,
+      });
+      if (result.issue) {
+        setSupportIssues((prev) =>
+          prev.map((i) => (i.id === issueId ? result.issue : i))
+        );
+      }
+      setSupportTableMissing(Boolean(result.tableMissing));
+      let text = `Updated support issue ${issueId}.`;
+      if (patch.status === 'resolved' || patch.status === 'closed') {
+        text = `Support issue ${issueId} marked ${patch.status}${result.issue?.whatsapp_halted ? ' and automated WhatsApp messages halted.' : '.'}`;
+      } else if (patch.whatsappHalted === true) {
+        text = `Automated WhatsApp messages halted for ${result.issue?.customer_phone || issueId}.`;
+      } else if (patch.whatsappHalted === false) {
+        text = `Automated WhatsApp messages resumed for ${result.issue?.customer_phone || issueId}.`;
+      } else if (patch.adminNotes !== undefined) {
+        text = `Saved admin note for support issue ${issueId}.`;
+      }
+      setBanner({ type: 'success', text });
+    } catch (err) {
+      setBanner({ type: 'error', text: err.message || 'Failed to update support issue.' });
+    } finally {
+      setBusyIssueIds((prev) => {
+        const next = { ...prev };
+        delete next[issueId];
+        return next;
+      });
+    }
+  };
+
+  const handleCreateSupportIssue = async (draft) => {
+    try {
+      const result = await createAdminSupportIssue(draft);
+      setSupportTableMissing(Boolean(result.tableMissing));
+      await loadDashboardData(session);
+      setBanner({
+        type: 'success',
+        text: `Logged support issue ${result.issueId || ''} for ${draft.customerName}.`,
+      });
+      return true;
+    } catch (err) {
+      setBanner({ type: 'error', text: err.message || 'Failed to log support issue.' });
+      return false;
+    }
+  };
+
+  const handleDeleteSupportIssue = async (issueId) => {
+    setBusyIssueIds((prev) => ({ ...prev, [issueId]: true }));
+    try {
+      const result = await deleteAdminSupportIssue({
+        id: issueId,
+        accessToken: session?.access_token,
+      });
+      setSupportIssues((prev) => prev.filter((i) => i.id !== issueId));
+      setSupportTableMissing(Boolean(result.tableMissing));
+      setBanner({ type: 'success', text: `Support issue ${issueId} deleted.` });
+    } catch (err) {
+      setBanner({ type: 'error', text: err.message || 'Failed to delete support issue.' });
+    } finally {
+      setBusyIssueIds((prev) => {
+        const next = { ...prev };
+        delete next[issueId];
+        return next;
+      });
+    }
+  };
+
+  const handleSendOrderDetailsWhatsApp = async (issue) => {
+    setBusyIssueIds((prev) => ({ ...prev, [issue.id]: true }));
+    try {
+      const res = await sendOrderDetailsOnWhatsApp({
+        recipientPhone: issue.customer_phone,
+        orderId: issue.order_id,
+        customerName: issue.customer_name,
+        bypassHalt: !issue.whatsapp_halted,
+        accessToken: session?.access_token,
+      });
+      if (res.halted) {
+        setBanner({
+          type: 'error',
+          text: `WhatsApp is halted for ${issue.customer_phone}. Click "Resume WA" first if you want to send order details.`,
+        });
+      } else if (res.sent) {
+        setBanner({
+          type: 'success',
+          text: `Sent ${res.matchedOrders} order detail(s) to ${res.recipient} via WhatsApp.`,
+        });
+      } else {
+        setBanner({
+          type: 'success',
+          text: `Order details lookup matched ${res.matchedOrders} order(s). ${res.notice || 'WhatsApp preview generated.'}`,
+        });
+      }
+    } catch (err) {
+      setBanner({ type: 'error', text: err.message || 'Failed to send order details on WhatsApp.' });
+    } finally {
+      setBusyIssueIds((prev) => {
+        const next = { ...prev };
+        delete next[issue.id];
+        return next;
+      });
+    }
+  };
+
   const handleSaveCatalogItem = async (section, item) => {
     const isEditing = Boolean(item?.id);
     try {
@@ -734,6 +877,8 @@ const Admin = () => {
               const count =
                 tab.id === 'orders'
                   ? orders.length
+                  : tab.id === 'support_issues'
+                  ? supportIssues.filter((i) => i.status === 'open' || i.status === 'in_progress').length
                   : tab.id === 'tourism_bookings'
                   ? tourismBookings.length
                   : tab.id === 'catalog'
@@ -779,6 +924,20 @@ const Admin = () => {
               onRefresh={() => loadDashboardData(session)}
               onOrderAction={handleOrderAction}
               inFlightOrderIds={inFlightOrderIds}
+            />
+          )}
+
+          {activeTab === 'support_issues' && (
+            <SupportIssuesTab
+              issues={supportIssues}
+              tableMissing={supportTableMissing}
+              isLoading={dataLoading}
+              onRefresh={() => loadDashboardData(session)}
+              onUpdateIssue={handleUpdateSupportIssue}
+              onCreateIssue={handleCreateSupportIssue}
+              onDeleteIssue={handleDeleteSupportIssue}
+              onSendOrderDetails={handleSendOrderDetailsWhatsApp}
+              busyIds={busyIssueIds}
             />
           )}
 

@@ -1,4 +1,4 @@
-// Automated Messaging Client Service (In-App Agent, ElevenLabs WhatsApp, Twilio SMS)
+// Automated Messaging Client Service (In-App Agent, Edesy WhatsApp, ElevenLabs WhatsApp, Twilio SMS)
 
 const AUTO_MESSAGES_STORAGE_KEY = 'vanaj_automated_messages';
 const MAX_STORED_MESSAGES = 25;
@@ -84,10 +84,14 @@ export async function sendAutomatedMessage({
       channel: data.channel || channel,
       provider: data.provider || channel,
       simulated: Boolean(data.simulated),
+      halted: Boolean(data.halted),
       requiresPhoneNumber: Boolean(data.requiresPhoneNumber),
       ok: response.ok && data.ok !== false,
       recipient: data.recipient || recipientPhone || customerName,
       message: data.message || cleanMessage,
+      messageId: data.messageId || null,
+      wamid: data.wamid || null,
+      status: data.status || null,
       whatsappDeepLink: data.whatsappDeepLink || null,
       notice: data.notice || data.error || null,
       orderId: orderId || null,

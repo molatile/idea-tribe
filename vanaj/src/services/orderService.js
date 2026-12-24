@@ -72,5 +72,6 @@ export async function createOrderInSupabase({ order, customer }) {
     confirmation_email_sent_at: payload.confirmation_email_sent_at || null,
     items: payload.items || normalizedItems,
     total: payload.total ?? totalAmount,
+    confirmationCall: payload.confirmationCall || null,
   };
 }

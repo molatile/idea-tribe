@@ -483,7 +483,7 @@ function SupportCallInner() {
       if (entry.requiresPhoneNumber) {
         setAutoMsgNotice(
           autoChannel === 'whatsapp'
-            ? 'Saved preview: To send real automated WhatsApp messages via ElevenLabs, link a Meta WhatsApp Business number (ELEVENLABS_WHATSAPP_PHONE_NUMBER_ID) in ElevenLabs → Channels → WhatsApp.'
+            ? 'Saved preview: To send real WhatsApp order messages via Edesy (+91 94294 91740), connect it in wa-connect.edesy.in and add EDESY_API_KEY + EDESY_WHATSAPP_PHONE_NUMBER_ID in .env (or use ElevenLabs WhatsApp).'
             : 'Saved preview: To send real automated SMS via Twilio, add TWILIO_PHONE_NUMBER and Twilio credentials in .env.'
         );
       } else {
@@ -683,7 +683,8 @@ function SupportCallInner() {
                     </span>
                     <p className="text-neutral-300 leading-relaxed">
                       • <strong className="text-white">In-App Agent & Email:</strong> No phone number needed — works immediately in browser.<br />
-                      • <strong className="text-white">ElevenLabs WhatsApp:</strong> Yes — requires a Meta Business number (not active on the regular WhatsApp app) linked in ElevenLabs → Channels → WhatsApp (<code className="text-[#C9952A]">ELEVENLABS_WHATSAPP_PHONE_NUMBER_ID</code>).<br />
+                      • <strong className="text-white">Edesy WhatsApp (Order Alerts):</strong> Connect <span className="text-[#C9952A]">+91 94294 91740</span> at <code className="text-[#C9952A]">wa-connect.edesy.in</code> and set <code className="text-[#C9952A]">EDESY_API_KEY</code> + <code className="text-[#C9952A]">EDESY_WHATSAPP_PHONE_NUMBER_ID</code>.<br />
+                      • <strong className="text-white">ElevenLabs WhatsApp:</strong> Alternative — requires <code className="text-[#C9952A]">ELEVENLABS_WHATSAPP_PHONE_NUMBER_ID</code>.<br />
                       • <strong className="text-white">Twilio SMS:</strong> Yes — requires a Twilio phone number (<code className="text-[#C9952A]">TWILIO_PHONE_NUMBER</code>).
                     </p>
                   </div>

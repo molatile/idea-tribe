@@ -459,9 +459,218 @@ export function exportTourismBookingsToCsv(bookings = []) {
 }
 
 /**
- * Subscribes to realtime postgres_changes on orders, feedback, and tourism_bookings tables.
+ * Fetches all recorded support call issues via /api/automated-message?action=support_issues.
  */
-export function subscribeToAdminRealtime({ onOrderChange, onCommentChange, onTourismBookingChange }) {
+export async function fetchAdminSupportIssues(accessToken) {
+  const response = await fetch('/api/automated-message?action=support_issues', {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+    cache: 'no-store',
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload.error || `Failed to fetch support issues (${response.status})`);
+  }
+  return {
+    issues: payload.issues || [],
+    tableMissing: Boolean(payload.tableMissing),
+    source: payload.source || 'supabase',
+  };
+}
+
+/**
+ * Updates a support issue (status, whatsappHalted, adminNotes, category).
+ */
+export async function updateAdminSupportIssue({
+  id,
+  status,
+  whatsappHalted,
+  haltWhatsapp,
+  adminNotes,
+  category,
+  accessToken,
+}) {
+  const response = await fetch('/api/automated-message', {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({
+      action: 'update_support_issue',
+      id,
+      status,
+      whatsappHalted,
+      haltWhatsapp,
+      adminNotes,
+      category,
+    }),
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload.error || `Failed to update support issue (${response.status})`);
+  }
+  return payload;
+}
+
+/**
+ * Creates a support issue record manually or from an integration.
+ */
+export async function createAdminSupportIssue({
+  customerName,
+  customerPhone,
+  orderId = '',
+  category = 'general',
+  summary,
+  requestedChanges = {},
+  source = 'admin_manual',
+}) {
+  const response = await fetch('/api/automated-message', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'create_support_issue',
+      customerName,
+      customerPhone,
+      orderId,
+      category,
+      summary,
+      requestedChanges,
+      source,
+    }),
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload.error || `Failed to create support issue (${response.status})`);
+  }
+  return payload;
+}
+
+/**
+ * Deletes a support issue record.
+ */
+export async function deleteAdminSupportIssue({ id, accessToken }) {
+  const response = await fetch('/api/automated-message', {
+    method: 'DELETE',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({
+      action: 'delete_support_issue',
+      id,
+    }),
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload.error || `Failed to delete support issue (${response.status})`);
+  }
+  return payload;
+}
+
+/**
+ * Dispatches latest order details for a phone number / order ID via WhatsApp (Edesy).
+ */
+export async function sendOrderDetailsOnWhatsApp({
+  recipientPhone,
+  orderId = '',
+  customerName = '',
+  bypassHalt = false,
+  accessToken = '',
+}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
+  }
+  const response = await fetch('/api/automated-message', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      action: 'order_details_whatsapp',
+      recipientPhone,
+      orderId,
+      customerName,
+      bypassHalt,
+    }),
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload.error || `Failed to send order details on WhatsApp (${response.status})`);
+  }
+  return payload;
+}
+
+/**
+ * Builds and downloads a CSV file of recorded support call issues.
+ */
+export function exportSupportIssuesToCsv(issues = []) {
+  const headers = [
+    'Issue ID',
+    'Status',
+    'Category',
+    'Customer Name',
+    'Phone',
+    'Order ID',
+    'Summary',
+    'Requested Changes',
+    'WhatsApp Halted',
+    'Source',
+    'Admin Notes',
+    'Created At',
+    'Resolved At',
+  ];
+
+  const rows = issues.map((issue) =>
+    [
+      issue.id,
+      issue.status,
+      issue.category,
+      issue.customer_name,
+      issue.customer_phone,
+      issue.order_id,
+      issue.summary,
+      issue.requested_changes && Object.keys(issue.requested_changes).length
+        ? JSON.stringify(issue.requested_changes)
+        : '',
+      issue.whatsapp_halted ? 'Yes' : 'No',
+      issue.source,
+      issue.admin_notes,
+      issue.created_at,
+      issue.resolved_at || '',
+    ]
+      .map(escapeCsvCell)
+      .join(',')
+  );
+
+  const csvContent = [headers.map(escapeCsvCell).join(','), ...rows].join('\r\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  const dateTag = new Date().toISOString().slice(0, 10);
+  link.href = url;
+  link.setAttribute('download', `vanaj-support-issues-${dateTag}.csv`);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Subscribes to realtime postgres_changes on orders, feedback, tourism_bookings, and support_issues tables.
+ */
+export function subscribeToAdminRealtime({
+  onOrderChange,
+  onCommentChange,
+  onTourismBookingChange,
+  onSupportIssueChange,
+}) {
   if (!isSupabaseConfigured || !supabase) return () => {};
 
   const channel = supabase
@@ -485,6 +694,13 @@ export function subscribeToAdminRealtime({ onOrderChange, onCommentChange, onTou
       { event: '*', schema: 'public', table: 'tourism_bookings' },
       (payload) => {
         onTourismBookingChange?.(payload);
+      }
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'support_issues' },
+      (payload) => {
+        onSupportIssueChange?.(payload);
       }
     )
     .subscribe();

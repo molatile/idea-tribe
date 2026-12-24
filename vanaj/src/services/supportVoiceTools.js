@@ -28,9 +28,9 @@ You can answer questions in English, Hindi, or Hinglish AND control the entire w
 - Languages & Jharkhand Map: open_jharkhand_map, control_flashcards (open, flip, next), translate_phrase, control_mandar_music
 - Tourism & Workshops: filter_tourism, search_tourism, select_tourism_spot, open_tourism_section
 - Marketplace & Ordering: switch_marketplace_tab, list_marketplace_items, get_cart_summary, add_to_cart, remove_from_cart, update_cart_quantity, open_cart, close_cart, clear_cart, open_checkout, prefill_checkout, place_order
-- Automated Messaging: send_automated_message, open_whatsapp_chat
+- Automated Messaging & Support Issues: send_automated_message, open_whatsapp_chat, log_support_issue, send_order_details_whatsapp
 
-Always execute the appropriate client tool immediately when the user asks to navigate, view items, control media, manage their cart, place an order, or send an automated follow-up/order confirmation message. For placing an order, collect full name, valid email, phone number, and delivery address, prefill them with prefill_checkout, and confirm with place_order.`;
+Always execute the appropriate client tool immediately when the user asks to navigate, view items, control media, manage their cart, place an order, or send an automated follow-up/order confirmation message. For placing an order, collect full name, valid email, phone number, and delivery address, prefill them with prefill_checkout, and confirm with place_order. Whenever a customer reports an issue or requests a detail change (like updating a billing/delivery address), collect their name, phone number, and exact requested update, then call log_support_issue so it appears on the Vanaj Admin dashboard. When a customer asks for their order details, collect their phone number or order ID and call send_order_details_whatsapp.`;
 
 export const ELEVENLABS_CLIENT_TOOL_NAMES = [
   'navigate_to_page',
@@ -62,7 +62,9 @@ export const ELEVENLABS_CLIENT_TOOL_NAMES = [
   'prefill_checkout',
   'place_order',
   'send_automated_message',
-  'open_whatsapp_chat'
+  'open_whatsapp_chat',
+  'log_support_issue',
+  'send_order_details_whatsapp'
 ];
 
 const PAGE_ROUTE_ALIASES = {
@@ -598,7 +600,7 @@ export function buildSupportClientTools({ navigate, getPathname, deduplicator, o
       };
 
       try {
-        await createOrderInSupabase({
+        const orderResult = await createOrderInSupabase({
           order: { id: orderId, date: orderDate, items, total: totalAmount },
           customer: customerPayload
         });
@@ -614,7 +616,8 @@ export function buildSupportClientTools({ navigate, getPathname, deduplicator, o
           items,
           total: totalAmount,
           customer: customerPayload,
-          isSimulated: result.simulated
+          isSimulated: result.simulated,
+          confirmationCall: orderResult?.confirmationCall || null
         };
 
         clearShoppingCart();
@@ -696,6 +699,87 @@ export function buildSupportClientTools({ navigate, getPathname, deduplicator, o
       }
       onActionExecuted?.({ label: 'Opened WhatsApp chat (+91 9341931941)' });
       return `Opened WhatsApp chat with Vanaj support (+91 9341931941) with message: "${text}".`;
+    },
+
+    log_support_issue: async ({
+      name = 'Caller',
+      customerName = '',
+      phone = '',
+      customerPhone = '',
+      orderId = '',
+      category = 'general',
+      summary = '',
+      billingAddress = '',
+      requestedChanges = {}
+    } = {}) => {
+      const resolvedPhone = String(customerPhone || phone || '').trim();
+      const resolvedName = String(customerName || name || 'Caller').trim();
+      const resolvedSummary = String(summary || '').trim();
+      if (!resolvedPhone || !resolvedSummary) {
+        return 'Ask the customer for their phone number and a brief summary of the issue or update needed before logging it.';
+      }
+
+      const mergedChanges = {
+        ...(requestedChanges && typeof requestedChanges === 'object' ? requestedChanges : {}),
+        ...(billingAddress ? { billing_address: String(billingAddress).trim() } : {})
+      };
+
+      const res = await fetch('/api/automated-message', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create_support_issue',
+          customerName: resolvedName,
+          customerPhone: resolvedPhone,
+          orderId,
+          category,
+          summary: resolvedSummary,
+          requestedChanges: mergedChanges,
+          source: 'in_app_voice_call'
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        return `Could not log support issue right now: ${data.error || res.status}`;
+      }
+
+      onActionExecuted?.({ label: `Support issue logged (${data.issueId || 'saved'}) for ${resolvedName}` });
+      return `Support issue ${data.issueId || ''} has been logged for ${resolvedName} (${resolvedPhone}). Our admin team can now review and resolve it in the Admin console.`;
+    },
+
+    send_order_details_whatsapp: async ({ phone = '', recipientPhone = '', orderId = '', customerName = '' } = {}) => {
+      const resolvedPhone = String(recipientPhone || phone || '').trim();
+      if (!resolvedPhone && !orderId) {
+        return 'Please ask the customer for their registered phone number or Order ID to send their order details on WhatsApp.';
+      }
+
+      const res = await fetch('/api/automated-message', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'order_details_whatsapp',
+          recipientPhone: resolvedPhone,
+          orderId,
+          customerName
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        return `Could not send order details on WhatsApp: ${data.notice || data.error || res.status}`;
+      }
+
+      if (data.halted) {
+        return 'Automated WhatsApp messages are currently paused for this phone number by the Vanaj support team.';
+      }
+
+      onActionExecuted?.({
+        label: data.sent
+          ? `Order details sent via WhatsApp to ${data.recipient}`
+          : `Order details WhatsApp ${data.simulated ? '(preview)' : 'processed'}`
+      });
+      return data.sent
+        ? `Sent ${data.matchedOrders} matching order detail(s) to ${data.recipient} on WhatsApp.`
+        : `Order lookup matched ${data.matchedOrders} order(s). ${data.notice || 'WhatsApp preview recorded.'}`;
     }
   };
 }

@@ -1,4 +1,5 @@
 import { createServiceClient } from './_adminAuth.js';
+import { placeOrderConfirmationCall } from './_edesy.js';
 
 function parseBody(req) {
   if (!req.body) return {};
@@ -142,6 +143,25 @@ export default async function handler(req, res) {
     });
   }
 
+  // Trigger automated Edesy order confirmation phone call (non-blocking for order validity)
+  let confirmationCall = null;
+  try {
+    confirmationCall = await placeOrderConfirmationCall({
+      orderId,
+      customerName,
+      customerPhone,
+      items: normalizedItems,
+      totalAmount,
+    });
+  } catch (callErr) {
+    confirmationCall = {
+      ok: false,
+      simulated: true,
+      provider: 'edesy_voice',
+      notice: callErr?.message || 'Order saved, but confirmation call could not be triggered.',
+    };
+  }
+
   return res.status(201).json({
     ok: true,
     orderId,
@@ -149,5 +169,6 @@ export default async function handler(req, res) {
     confirmation_email_sent_at: nowIso,
     items: normalizedItems,
     total: totalAmount,
+    confirmationCall,
   });
 }
