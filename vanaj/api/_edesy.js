@@ -28,7 +28,7 @@ export function buildOrderConfirmationAudioUrl(orderId, siteOrigin = '') {
     base = 'https://www.vanaj-jhar.com';
   }
   const sig = signOrderAudioToken(orderId);
-  return `${base}/api/tts?orderId=${encodeURIComponent(String(orderId))}&sig=${encodeURIComponent(sig)}`;
+  return `${base}/api/tts?orderId=${encodeURIComponent(String(orderId))}&sig=${encodeURIComponent(sig)}&file=confirmation.mp3`;
 }
 
 export function buildOrderConfirmationVoiceMlUrl(orderId, siteOrigin = '') {
@@ -227,6 +227,14 @@ export async function placeOrderConfirmationCall({
       let result;
 
       if (hasElevenLabs) {
+        const audioUrl = buildOrderConfirmationAudioUrl(orderId, siteOrigin);
+        // Pre-warm Vercel edge cache so Edesy receives the 79KB Rahul S MP3 immediately
+        try {
+          await fetch(audioUrl, { method: 'GET', signal: AbortSignal.timeout(5000) });
+        } catch {
+          // Non-fatal: Edesy will trigger generation directly if pre-warm times out
+        }
+
         const voiceMlUrl = buildOrderConfirmationVoiceMlUrl(orderId, siteOrigin);
         usedVoiceMl = true;
         result = await sendVoiceApiCall({

@@ -11,8 +11,14 @@ import {
 
 const DEFAULT_VOICE_ID = 'EXAVITQu4vr4xnSDxMaL';
 
-async function synthesizeWithElevenLabs(apiKey, voiceId, text, timeoutMs = 8000) {
-  const url = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`;
+async function synthesizeWithElevenLabs(
+  apiKey,
+  voiceId,
+  text,
+  { timeoutMs = 8000, modelId = 'eleven_multilingual_v2', outputFormat = '' } = {}
+) {
+  const qs = outputFormat ? `?output_format=${encodeURIComponent(outputFormat)}` : '';
+  const url = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}${qs}`;
   return fetch(url, {
     method: 'POST',
     headers: {
@@ -23,7 +29,7 @@ async function synthesizeWithElevenLabs(apiKey, voiceId, text, timeoutMs = 8000)
     signal: AbortSignal.timeout(timeoutMs),
     body: JSON.stringify({
       text,
-      model_id: 'eleven_multilingual_v2',
+      model_id: modelId,
       voice_settings: {
         stability: 0.5,
         similarity_boost: 0.75,
@@ -38,16 +44,16 @@ export default async function handler(req, res) {
   // CORS configuration
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,HEAD,POST,OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
 
-  // Signed GET (or POST from Edesy answer URL) for VoiceML JSON or ElevenLabs MP3 audio
+  // Signed GET/HEAD (or POST from Edesy answer URL) for VoiceML JSON or ElevenLabs MP3 audio
   const mode = String(req.query?.mode || '').trim().toLowerCase();
-  if (req.method === 'GET' || (req.method === 'POST' && mode === 'voiceml')) {
+  if (req.method === 'GET' || req.method === 'HEAD' || (req.method === 'POST' && mode === 'voiceml')) {
     const orderId = String(req.query?.orderId || '').trim();
     const sig = String(req.query?.sig || '').trim();
     if (!orderId || !verifyOrderAudioToken(orderId, sig)) {
@@ -67,6 +73,13 @@ export default async function handler(req, res) {
           { verb: 'hangup' },
         ],
       });
+    }
+
+    if (req.method === 'HEAD') {
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Accept-Ranges', 'none');
+      res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600');
+      return res.status(200).end();
     }
 
     const apiKey = (process.env.ELEVENLABS_API_KEY || '').trim();
@@ -98,9 +111,14 @@ export default async function handler(req, res) {
     const orderVoiceId = (process.env.ELEVENLABS_ORDER_VOICE_ID || DEFAULT_ORDER_VOICE_ID).trim();
 
     try {
-      let response = await synthesizeWithElevenLabs(apiKey, orderVoiceId, speechText, 9000);
+      const ttsOpts = {
+        timeoutMs: 9000,
+        modelId: 'eleven_flash_v2_5',
+        outputFormat: 'mp3_22050_32',
+      };
+      let response = await synthesizeWithElevenLabs(apiKey, orderVoiceId, speechText, ttsOpts);
       if (!response.ok && orderVoiceId !== DEFAULT_VOICE_ID) {
-        response = await synthesizeWithElevenLabs(apiKey, DEFAULT_VOICE_ID, speechText, 9000);
+        response = await synthesizeWithElevenLabs(apiKey, DEFAULT_VOICE_ID, speechText, ttsOpts);
       }
       if (!response.ok) {
         return res.status(response.status).json({ error: `ElevenLabs API error (${response.status})` });
@@ -109,7 +127,7 @@ export default async function handler(req, res) {
       const audioBuffer = await response.arrayBuffer();
       res.setHeader('Content-Type', 'audio/mpeg');
       res.setHeader('Content-Length', audioBuffer.byteLength);
-      res.setHeader('Cache-Control', 'private, max-age=3600');
+      res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600');
       return res.status(200).send(Buffer.from(audioBuffer));
     } catch (err) {
       return res.status(500).json({ error: err.message || 'Failed to generate order audio.' });
@@ -146,7 +164,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const response = await synthesizeWithElevenLabs(apiKey, voiceId, trimmed, 6000);
+    const response = await synthesizeWithElevenLabs(apiKey, voiceId, trimmed, { timeoutMs: 6000 });
 
     if (!response.ok) {
       const errText = await response.text().catch(() => '');
