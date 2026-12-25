@@ -21,11 +21,19 @@ export function verifyOrderAudioToken(orderId, sig) {
 }
 
 export function buildOrderConfirmationAudioUrl(orderId, siteOrigin = '') {
-  const base = String(process.env.PUBLIC_SITE_URL || siteOrigin || 'https://vanaj-jhar.com')
+  let base = String(process.env.PUBLIC_SITE_URL || siteOrigin || 'https://www.vanaj-jhar.com')
     .trim()
     .replace(/\/+$/, '');
+  if (base === 'https://vanaj-jhar.com' || base === 'http://vanaj-jhar.com') {
+    base = 'https://www.vanaj-jhar.com';
+  }
   const sig = signOrderAudioToken(orderId);
   return `${base}/api/tts?orderId=${encodeURIComponent(String(orderId))}&sig=${encodeURIComponent(sig)}`;
+}
+
+export function buildOrderConfirmationVoiceMlUrl(orderId, siteOrigin = '') {
+  const audioUrl = buildOrderConfirmationAudioUrl(orderId, siteOrigin);
+  return `${audioUrl}&mode=voiceml`;
 }
 
 export function normalizePhoneDigits(phone) {
@@ -219,39 +227,50 @@ export async function placeOrderConfirmationCall({
       let result;
 
       if (hasElevenLabs) {
-        const audioUrl = buildOrderConfirmationAudioUrl(orderId, siteOrigin);
+        const voiceMlUrl = buildOrderConfirmationVoiceMlUrl(orderId, siteOrigin);
         usedVoiceMl = true;
         result = await sendVoiceApiCall({
           from: fromNumber,
           to: toNumber,
-          voiceml: {
-            instructions: [
-              { verb: 'play', url: audioUrl },
-              { verb: 'hangup' },
-            ],
-          },
+          url: voiceMlUrl,
         });
 
-        // If VoiceML isn't accepted for any reason, fall back seamlessly to inline text TTS
+        // Fallback 1: inline voiceml if answer URL rejected with 4xx
         if (!result.response.ok && result.response.status >= 400 && result.response.status < 500) {
-          usedVoiceMl = false;
-          const voiceMlError = result.data?.error?.message || result.data?.message || result.data?.detail || `HTTP ${result.response.status}`;
+          const urlErr = result.data?.error?.message || result.data?.message || result.data?.detail || `HTTP ${result.response.status}`;
+          const audioUrl = buildOrderConfirmationAudioUrl(orderId, siteOrigin);
           result = await sendVoiceApiCall({
             from: fromNumber,
             to: toNumber,
-            text: speechText,
+            voiceml: {
+              instructions: [
+                { verb: 'play', url: audioUrl },
+                { verb: 'hangup' },
+              ],
+            },
           });
-          if (result.response.ok) {
-            const callData = result.data?.data || result.data || {};
-            return {
-              ok: true,
-              simulated: false,
-              provider: 'edesy_voice',
-              callId: callData.id || callData.call_id || callData.callId || null,
-              status: callData.status || 'queued',
-              recipient: toNumber,
-              voiceMlFallbackReason: typeof voiceMlError === 'string' ? voiceMlError : JSON.stringify(voiceMlError),
-            };
+
+          // Fallback 2: inline text TTS so the confirmation call still goes through
+          if (!result.response.ok && result.response.status >= 400 && result.response.status < 500) {
+            usedVoiceMl = false;
+            const voiceMlError = result.data?.error?.message || result.data?.message || result.data?.detail || `HTTP ${result.response.status}`;
+            result = await sendVoiceApiCall({
+              from: fromNumber,
+              to: toNumber,
+              text: speechText,
+            });
+            if (result.response.ok) {
+              const callData = result.data?.data || result.data || {};
+              return {
+                ok: true,
+                simulated: false,
+                provider: 'edesy_voice',
+                callId: callData.id || callData.call_id || callData.callId || null,
+                status: callData.status || 'queued',
+                recipient: toNumber,
+                voiceMlFallbackReason: `url=${typeof urlErr === 'string' ? urlErr : JSON.stringify(urlErr)}; voiceml=${typeof voiceMlError === 'string' ? voiceMlError : JSON.stringify(voiceMlError)}`,
+              };
+            }
           }
         }
       } else {

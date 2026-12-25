@@ -4,6 +4,7 @@
 import { createServiceClient } from './_adminAuth.js';
 import {
   DEFAULT_ORDER_VOICE_ID,
+  buildOrderConfirmationAudioUrl,
   buildOrderConfirmationSpeech,
   verifyOrderAudioToken,
 } from './_edesy.js';
@@ -44,12 +45,28 @@ export default async function handler(req, res) {
     return res.status(200).end();
   }
 
-  // Signed GET endpoint for Edesy VoiceML <play> order confirmation audio (Rahul S voice)
-  if (req.method === 'GET') {
+  // Signed GET (or POST from Edesy answer URL) for VoiceML JSON or ElevenLabs MP3 audio
+  const mode = String(req.query?.mode || '').trim().toLowerCase();
+  if (req.method === 'GET' || (req.method === 'POST' && mode === 'voiceml')) {
     const orderId = String(req.query?.orderId || '').trim();
     const sig = String(req.query?.sig || '').trim();
     if (!orderId || !verifyOrderAudioToken(orderId, sig)) {
       return res.status(403).json({ error: 'Invalid or missing audio signature.' });
+    }
+
+    if (mode === 'voiceml') {
+      const forwardedProto = String(req.headers?.['x-forwarded-proto'] || 'https').split(',')[0].trim();
+      const hostHeader = String(req.headers?.['x-forwarded-host'] || req.headers?.host || '').split(',')[0].trim();
+      const origin = hostHeader && !hostHeader.includes('localhost') ? `${forwardedProto}://${hostHeader}` : 'https://www.vanaj-jhar.com';
+      const audioUrl = buildOrderConfirmationAudioUrl(orderId, origin);
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).json({
+        instructions: [
+          { verb: 'play', url: audioUrl },
+          { verb: 'hangup' },
+        ],
+      });
     }
 
     const apiKey = (process.env.ELEVENLABS_API_KEY || '').trim();

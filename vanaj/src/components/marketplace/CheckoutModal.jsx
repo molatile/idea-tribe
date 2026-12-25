@@ -324,7 +324,13 @@ const CheckoutModal = ({ isOpen, onClose, items = [], onOrderSuccess }) => {
                     <div>
                       {completedOrder.confirmationCall.ok && !completedOrder.confirmationCall.simulated ? (
                         <>
-                          <strong className="font-semibold">Confirmation Call Placed:</strong> You will shortly receive an automated call at <span className="font-medium">{completedOrder.confirmationCall.recipient || completedOrder.customer.phone}</span> confirming your order.
+                          <strong className="font-semibold">Confirmation Call Placed:</strong> You will shortly receive an automated call at <span className="font-medium">{completedOrder.confirmationCall.recipient || completedOrder.customer.phone}</span> confirming your order
+                          {completedOrder.confirmationCall.provider === 'edesy_voice_elevenlabs' ? ' (ElevenLabs voice).' : '.'}
+                          {completedOrder.confirmationCall.voiceMlFallbackReason && (
+                            <span className="block mt-1 text-[11px] text-amber-700">
+                              Fallback note: {completedOrder.confirmationCall.voiceMlFallbackReason}
+                            </span>
+                          )}
                         </>
                       ) : (
                         <>
