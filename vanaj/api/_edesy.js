@@ -226,8 +226,8 @@ export async function placeOrderConfirmationCall({
           to: toNumber,
           voiceml: {
             instructions: [
-              { play: { url: audioUrl } },
-              { hangup: {} },
+              { verb: 'play', url: audioUrl },
+              { verb: 'hangup' },
             ],
           },
         });
@@ -235,11 +235,24 @@ export async function placeOrderConfirmationCall({
         // If VoiceML isn't accepted for any reason, fall back seamlessly to inline text TTS
         if (!result.response.ok && result.response.status >= 400 && result.response.status < 500) {
           usedVoiceMl = false;
+          const voiceMlError = result.data?.error?.message || result.data?.message || result.data?.detail || `HTTP ${result.response.status}`;
           result = await sendVoiceApiCall({
             from: fromNumber,
             to: toNumber,
             text: speechText,
           });
+          if (result.response.ok) {
+            const callData = result.data?.data || result.data || {};
+            return {
+              ok: true,
+              simulated: false,
+              provider: 'edesy_voice',
+              callId: callData.id || callData.call_id || callData.callId || null,
+              status: callData.status || 'queued',
+              recipient: toNumber,
+              voiceMlFallbackReason: typeof voiceMlError === 'string' ? voiceMlError : JSON.stringify(voiceMlError),
+            };
+          }
         }
       } else {
         result = await sendVoiceApiCall({
