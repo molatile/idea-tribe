@@ -31,8 +31,8 @@ async function synthesizeWithElevenLabs(
       text,
       model_id: modelId,
       voice_settings: {
-        stability: 0.5,
-        similarity_boost: 0.75,
+        stability: 0.6,
+        similarity_boost: 0.8,
         style: 0.0,
         use_speaker_boost: true
       }
@@ -113,8 +113,8 @@ export default async function handler(req, res) {
     try {
       const ttsOpts = {
         timeoutMs: 9000,
-        modelId: 'eleven_flash_v2_5',
-        outputFormat: 'mp3_22050_32',
+        modelId: 'eleven_multilingual_v2',
+        outputFormat: 'mp3_44100_64',
       };
       let response = await synthesizeWithElevenLabs(apiKey, orderVoiceId, speechText, ttsOpts);
       if (!response.ok && orderVoiceId !== DEFAULT_VOICE_ID) {

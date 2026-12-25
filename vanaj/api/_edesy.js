@@ -74,10 +74,12 @@ export function buildOrderConfirmationSpeech({ orderId, customerName, items = []
         .join(', ')
     : 'your handcrafted Vanaj item';
   const extraCount = Array.isArray(items) && items.length > 3 ? ` and ${items.length - 3} more item${items.length - 3 > 1 ? 's' : ''}` : '';
-  const amountText = Number(totalAmount) > 0 ? ` for rupees ${Number(totalAmount).toLocaleString('en-IN')}` : '';
-  const orderText = orderId ? ` Order ID ${String(orderId).replace(/-/g, ' ')}.` : '';
+  const totalNum = Math.round(Number(totalAmount) || 0);
+  const amountText = totalNum > 0 ? `, total ${totalNum} rupees,` : '';
+  const shortCodeMatch = String(orderId || '').match(/(\d{3,6})$/);
+  const orderText = shortCodeMatch ? ` ending in ${shortCodeMatch[1]}` : '';
 
-  return `Johar ${name}! Thank you for ordering from Vanaj. Your order for ${itemNames}${extraCount}${amountText} has been confirmed.${orderText} You will receive tracking updates shortly. Thank you for supporting Jharkhand tribal artisans!`;
+  return `Johar ${name}. Your Vanaj order${orderText} for ${itemNames}${extraCount}${amountText} has been confirmed. Thank you for supporting Jharkhand tribal artisans.`;
 }
 
 export function buildOrderDetailsWhatsAppMessage({ customerName, orders = [] }) {
@@ -228,9 +230,9 @@ export async function placeOrderConfirmationCall({
 
       if (hasElevenLabs) {
         const audioUrl = buildOrderConfirmationAudioUrl(orderId, siteOrigin);
-        // Pre-warm Vercel edge cache so Edesy receives the 79KB Rahul S MP3 immediately
+        // Pre-warm Vercel edge cache so Edesy receives the Rahul S MP3 immediately
         try {
-          await fetch(audioUrl, { method: 'GET', signal: AbortSignal.timeout(5000) });
+          await fetch(audioUrl, { method: 'GET', signal: AbortSignal.timeout(7000) });
         } catch {
           // Non-fatal: Edesy will trigger generation directly if pre-warm times out
         }
