@@ -144,6 +144,10 @@ export default async function handler(req, res) {
   }
 
   // Trigger automated Edesy order confirmation phone call (non-blocking for order validity)
+  const forwardedProto = String(req.headers?.['x-forwarded-proto'] || 'https').split(',')[0].trim();
+  const hostHeader = String(req.headers?.['x-forwarded-host'] || req.headers?.host || '').split(',')[0].trim();
+  const siteOrigin = hostHeader && !hostHeader.includes('localhost') ? `${forwardedProto}://${hostHeader}` : 'https://vanaj-jhar.com';
+
   let confirmationCall = null;
   try {
     confirmationCall = await placeOrderConfirmationCall({
@@ -152,6 +156,7 @@ export default async function handler(req, res) {
       customerPhone,
       items: normalizedItems,
       totalAmount,
+      siteOrigin,
     });
   } catch (callErr) {
     confirmationCall = {

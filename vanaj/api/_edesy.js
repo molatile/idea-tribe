@@ -1,9 +1,32 @@
 // Shared Edesy Voice & WhatsApp API helpers (prefixed with _ so Vercel ignores as a function).
+import crypto from 'node:crypto';
 
 export const EDESY_WHATSAPP_ENDPOINT = 'https://voice-api.edesy.in/v1/whatsapp/messages';
 export const EDESY_VOICE_CALL_ENDPOINT = 'https://voice-api.edesy.in/v1/calls';
 export const EDESY_VOICE_AGENT_CALL_ENDPOINT = 'https://voice-agent.edesy.in/api/v1/calls';
 export const DEFAULT_EDESY_FROM_NUMBER = '+919429491740';
+export const DEFAULT_ORDER_VOICE_ID = 'Dy1awEdnuMQtEftpr6Pa'; // Rahul S (ElevenLabs)
+
+export function signOrderAudioToken(orderId) {
+  const secret = (process.env.ELEVENLABS_API_KEY || process.env.EDESY_API_KEY || '').trim();
+  if (!secret || !orderId) return '';
+  return crypto.createHmac('sha256', secret).update(`order-audio:${String(orderId)}`).digest('hex').slice(0, 16);
+}
+
+export function verifyOrderAudioToken(orderId, sig) {
+  const expected = signOrderAudioToken(orderId);
+  const provided = String(sig || '').trim();
+  if (!expected || !provided || expected.length !== provided.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(provided));
+}
+
+export function buildOrderConfirmationAudioUrl(orderId, siteOrigin = '') {
+  const base = String(process.env.PUBLIC_SITE_URL || siteOrigin || 'https://vanaj-jhar.com')
+    .trim()
+    .replace(/\/+$/, '');
+  const sig = signOrderAudioToken(orderId);
+  return `${base}/api/tts?orderId=${encodeURIComponent(String(orderId))}&sig=${encodeURIComponent(sig)}`;
+}
 
 export function normalizePhoneDigits(phone) {
   if (!phone) return '';
@@ -83,6 +106,7 @@ export async function placeOrderConfirmationCall({
   customerPhone,
   items = [],
   totalAmount = 0,
+  siteOrigin = '',
 }) {
   const toNumber = formatE164(customerPhone);
   const fromNumber = formatE164(process.env.EDESY_FROM_NUMBER || DEFAULT_EDESY_FROM_NUMBER);
@@ -173,23 +197,59 @@ export async function placeOrderConfirmationCall({
   }
 
   // Option 2: Edesy Programmable Voice API (voice-api.edesy.in/v1/calls)
+  // Plays ElevenLabs Rahul S audio via VoiceML play + auto-hangup; falls back to plain text if needed.
   if (voiceApiKey) {
-    try {
+    const hasElevenLabs = Boolean((process.env.ELEVENLABS_API_KEY || '').trim()) && Boolean(orderId);
+    const sendVoiceApiCall = async (callBody) => {
       const response = await fetch(EDESY_VOICE_CALL_ENDPOINT, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${voiceApiKey}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
+        body: JSON.stringify(callBody),
+        signal: AbortSignal.timeout(9000),
+      });
+      const data = await response.json().catch(() => ({}));
+      return { response, data };
+    };
+
+    try {
+      let usedVoiceMl = false;
+      let result;
+
+      if (hasElevenLabs) {
+        const audioUrl = buildOrderConfirmationAudioUrl(orderId, siteOrigin);
+        usedVoiceMl = true;
+        result = await sendVoiceApiCall({
+          from: fromNumber,
+          to: toNumber,
+          voiceml: {
+            instructions: [
+              { play: { url: audioUrl } },
+              { hangup: {} },
+            ],
+          },
+        });
+
+        // If VoiceML isn't accepted for any reason, fall back seamlessly to inline text TTS
+        if (!result.response.ok && result.response.status >= 400 && result.response.status < 500) {
+          usedVoiceMl = false;
+          result = await sendVoiceApiCall({
+            from: fromNumber,
+            to: toNumber,
+            text: speechText,
+          });
+        }
+      } else {
+        result = await sendVoiceApiCall({
           from: fromNumber,
           to: toNumber,
           text: speechText,
-        }),
-        signal: AbortSignal.timeout(9000),
-      });
+        });
+      }
 
-      const data = await response.json().catch(() => ({}));
+      const { response, data } = result;
       if (!response.ok) {
         const errMsg = data?.error?.message || data?.message || data?.detail || `Edesy Voice API returned ${response.status}`;
         return {
@@ -205,7 +265,7 @@ export async function placeOrderConfirmationCall({
       return {
         ok: true,
         simulated: false,
-        provider: 'edesy_voice',
+        provider: usedVoiceMl ? 'edesy_voice_elevenlabs' : 'edesy_voice',
         callId: callData.id || callData.call_id || callData.callId || null,
         status: callData.status || 'queued',
         recipient: toNumber,
