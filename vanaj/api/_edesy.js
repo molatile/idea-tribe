@@ -239,15 +239,22 @@ export async function sendEdesyWhatsAppMessage({
   message,
   customerName = 'Valued Customer',
   templateName = '',
-  templateLanguageCode = 'en',
+  templateLanguageCode = '',
   templateParams = null,
   orderId = '',
   totalAmount = '',
+  allowDefaultTemplate = true,
+  preferTextFirst = false,
 }) {
   const edesyApiKey = (process.env.EDESY_API_KEY || '').trim();
   const edesyPhoneNumberId = (process.env.EDESY_WHATSAPP_PHONE_NUMBER_ID || '').trim();
-  const resolvedTemplate = templateName || (process.env.EDESY_WHATSAPP_TEMPLATE_NAME || '').trim();
-  const resolvedLang = templateLanguageCode || (process.env.EDESY_WHATSAPP_TEMPLATE_LANG || 'en').trim();
+  const resolvedTemplate =
+    (templateName || '').trim() ||
+    (allowDefaultTemplate ? (process.env.EDESY_WHATSAPP_TEMPLATE_NAME || '').trim() : '');
+  const resolvedLang =
+    (process.env.EDESY_WHATSAPP_TEMPLATE_LANG || '').trim() ||
+    (templateLanguageCode || '').trim() ||
+    'en_US';
   const toNumber = formatE164(toPhone);
 
   if (!edesyApiKey || !edesyPhoneNumberId || !toNumber) {
@@ -268,12 +275,21 @@ export async function sendEdesyWhatsAppMessage({
     };
   }
 
-  const payload = {
-    phone_number_id: edesyPhoneNumberId,
-    to: toNumber,
+  const sendPayload = async (bodyPayload) => {
+    const edesyRes = await fetch(EDESY_WHATSAPP_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${edesyApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(bodyPayload),
+      signal: AbortSignal.timeout(10000),
+    });
+    const edesyData = await edesyRes.json().catch(() => ({}));
+    return { edesyRes, edesyData };
   };
 
-  if (resolvedTemplate) {
+  const buildTemplatePayload = (tplName) => {
     const bodyParams = [
       { type: 'text', text: String(customerName || 'Customer') },
       ...(orderId ? [{ type: 'text', text: String(orderId) }] : []),
@@ -283,29 +299,41 @@ export async function sendEdesyWhatsAppMessage({
       ? templateParams
       : [{ type: 'body', parameters: bodyParams }];
 
-    payload.type = 'template';
-    payload.template = {
-      name: resolvedTemplate,
-      language: { code: resolvedLang },
-      components,
+    return {
+      phone_number_id: edesyPhoneNumberId,
+      to: toNumber,
+      type: 'template',
+      template: {
+        name: tplName,
+        language: { code: resolvedLang },
+        components,
+      },
     };
-  } else {
-    payload.type = 'text';
-    payload.text = { body: message };
-  }
+  };
+
+  const textPayload = {
+    phone_number_id: edesyPhoneNumberId,
+    to: toNumber,
+    type: 'text',
+    text: { body: message },
+  };
 
   try {
-    const edesyRes = await fetch(EDESY_WHATSAPP_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${edesyApiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(10000),
-    });
+    // If preferTextFirst is set (e.g. full order details), send full text when inside the 24h window.
+    let { edesyRes, edesyData } = await sendPayload(
+      preferTextFirst || !resolvedTemplate ? textPayload : buildTemplatePayload(resolvedTemplate)
+    );
 
-    const edesyData = await edesyRes.json().catch(() => ({}));
+    // If free-form text hit the 24-hour window limit and a fallback template exists, retry with template.
+    const errCode = String(edesyData?.error?.code || edesyData?.code || '').toUpperCase();
+    const errText = String(edesyData?.error?.message || edesyData?.message || edesyData?.detail || '').toLowerCase();
+    const isWindowExpired = errCode === 'MESSAGING_WINDOW_EXPIRED' || errText.includes('24-hour') || errText.includes('window expired');
+    const fallbackTemplate = resolvedTemplate || (process.env.EDESY_WHATSAPP_TEMPLATE_NAME || '').trim();
+
+    if (!edesyRes.ok && isWindowExpired && (preferTextFirst || !resolvedTemplate) && fallbackTemplate) {
+      ({ edesyRes, edesyData } = await sendPayload(buildTemplatePayload(fallbackTemplate)));
+    }
+
     if (!edesyRes.ok) {
       const errMsg =
         edesyData?.error?.message ||
@@ -317,6 +345,7 @@ export async function sendEdesyWhatsAppMessage({
         simulated: true,
         requiresPhoneNumber: edesyRes.status === 401 || edesyRes.status === 404,
         error: typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg),
+        errorCode: errCode || undefined,
         recipient: toNumber,
       };
     }

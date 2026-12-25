@@ -51,7 +51,7 @@ export async function sendAutomatedMessage({
   customerName = 'Valued Customer',
   message = '',
   templateName = '',
-  templateLanguageCode = 'en',
+  templateLanguageCode = '',
   orderId = '',
   totalAmount = '',
   itemsSummary = '',

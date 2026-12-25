@@ -211,7 +211,7 @@ function extractSupportIssueFromWebhook(payload = {}) {
     extracted.send_order_details ||
     extracted.order_details_requested ||
     category === 'order_details' ||
-    /order\s*(detail|status|info|update)|track.*order|where.*order/i.test(`${summary} ${transcript}`)
+    /order\s*(detail|status|info|update|ki\s*detail)|mera\s*order|track.*order|where.*order|order\s*kaha|whatsapp\s*(pe|par|me|mein)\s*bhej/i.test(`${summary} ${transcript}`)
   );
 
   const externalCallId = String(
@@ -460,9 +460,11 @@ async function handleOrderDetailsWhatsApp(req, res, body) {
     message,
     customerName: targetName,
     templateName: body.templateName || process.env.EDESY_ORDER_DETAILS_TEMPLATE_NAME || '',
-    templateLanguageCode: body.templateLanguageCode || process.env.EDESY_WHATSAPP_TEMPLATE_LANG || 'en',
+    templateLanguageCode: body.templateLanguageCode || process.env.EDESY_WHATSAPP_TEMPLATE_LANG || '',
     orderId: matchedOrders[0]?.id || orderId,
     totalAmount: matchedOrders[0]?.total ? `₹${Number(matchedOrders[0].total).toLocaleString('en-IN')}` : '',
+    allowDefaultTemplate: false,
+    preferTextFirst: true,
   });
 
   return res.status(200).json({
@@ -574,12 +576,17 @@ export default async function handler(req, res) {
             templateName: process.env.EDESY_ORDER_DETAILS_TEMPLATE_NAME || '',
             orderId: matchedOrders[0]?.id || extracted.order_id,
             totalAmount: matchedOrders[0]?.total ? `₹${Number(matchedOrders[0].total).toLocaleString('en-IN')}` : '',
+            allowDefaultTemplate: false,
+            preferTextFirst: true,
           });
           orderDetailsWhatsApp = {
             ok: waRes.ok,
             simulated: Boolean(waRes.simulated),
             sent: waRes.ok && !waRes.simulated,
             matchedOrders: matchedOrders.length,
+            messageId: waRes.messageId || null,
+            error: waRes.error || undefined,
+            notice: waRes.notice || undefined,
           };
         }
       }
@@ -648,7 +655,7 @@ export default async function handler(req, res) {
     customerName = 'Valued Customer',
     message = '',
     templateName = '',
-    templateLanguageCode = 'en',
+    templateLanguageCode = '',
     templateParams = null,
     orderId = '',
     totalAmount = '',
