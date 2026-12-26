@@ -5,6 +5,7 @@ export const EDESY_WHATSAPP_ENDPOINT = 'https://voice-api.edesy.in/v1/whatsapp/m
 export const EDESY_VOICE_CALL_ENDPOINT = 'https://voice-api.edesy.in/v1/calls';
 export const EDESY_VOICE_AGENT_CALL_ENDPOINT = 'https://voice-agent.edesy.in/api/v1/calls';
 export const DEFAULT_EDESY_FROM_NUMBER = '+919429491740';
+export const DEFAULT_EDESY_SUPPORT_AGENT_ID = '80987'; // Vanaj Phone Support (inbound calls on +919429491740)
 export const DEFAULT_ORDER_VOICE_ID = 'Dy1awEdnuMQtEftpr6Pa'; // Rahul S (ElevenLabs)
 
 export function signOrderAudioToken(orderId) {
@@ -105,9 +106,10 @@ export function buildOrderDetailsWhatsAppMessage({ customerName, orders = [] }) 
 
 /**
  * Triggers an automated outbound phone call via Edesy to confirm a placed order.
- * Supports:
- * 1) Edesy Voice Agent (https://voice-agent.edesy.in/api/v1/calls) when EDESY_VOICE_AGENT_ID is set.
- * 2) Edesy Voice API TTS call (https://voice-api.edesy.in/v1/calls) when EDESY_API_KEY is set.
+ * Prefers Edesy Programmable Voice API (voice-api.edesy.in/v1/calls) with ElevenLabs Rahul S VoiceML
+ * whenever EDESY_API_KEY is set so inbound support routing on +919429491740 (agent_id=80987) is never disturbed.
+ * Uses Edesy Voice Agent (voice-agent.edesy.in/api/v1/calls) only when EDESY_ORDER_CALL_MODE=agent
+ * or when EDESY_API_KEY is not configured.
  * Never throws so order creation always succeeds cleanly.
  */
 export async function placeOrderConfirmationCall({
@@ -123,6 +125,8 @@ export async function placeOrderConfirmationCall({
   const voiceAgentIdRaw = (process.env.EDESY_VOICE_AGENT_ID || '').trim();
   const voiceAgentApiKey = (process.env.EDESY_VOICE_AGENT_API_KEY || process.env.EDESY_API_KEY || '').trim();
   const voiceApiKey = (process.env.EDESY_API_KEY || '').trim();
+  const orderCallMode = (process.env.EDESY_ORDER_CALL_MODE || '').trim().toLowerCase();
+  const useVoiceAgent = Boolean(voiceAgentIdRaw && voiceAgentApiKey) && (orderCallMode === 'agent' || !voiceApiKey);
   const speechText = buildOrderConfirmationSpeech({
     orderId,
     customerName,
@@ -139,8 +143,9 @@ export async function placeOrderConfirmationCall({
     };
   }
 
-  // Option 1: Edesy AI Voice Agent API (voice-agent.edesy.in)
-  if (voiceAgentIdRaw && voiceAgentApiKey) {
+  // Option 1: Edesy AI Voice Agent API (voice-agent.edesy.in) — opt-in via EDESY_ORDER_CALL_MODE=agent
+  // or fallback when EDESY_API_KEY is absent. Keeps inbound support agent (80987) separate.
+  if (useVoiceAgent) {
     const parsedAgentId = /^\d+$/.test(voiceAgentIdRaw) ? Number(voiceAgentIdRaw) : voiceAgentIdRaw;
     const itemsSummary = Array.isArray(items)
       ? items.map((it) => `${it?.name || 'Item'} x${Math.max(1, Number(it?.quantity) || 1)}`).join(', ')
